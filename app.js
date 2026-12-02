@@ -41,6 +41,16 @@
     appset: ['M7 7h10v10H7z', 'M4 4h10', 'M4 4v10', 'M20 10v10H10'],
     fields: ['M4 7h16', 'M4 12h10', 'M4 17h13', 'M18 12h.01'],
     statuses: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5', 'M12 16h.01'],
+    python: ['M12 3c-4 0-4 2-4 3v2h4v1H6c-2 0-3 1.5-3 4s1 4 3 4h2v-2.5c0-1.5 1-2.5 2.5-2.5h4c1.5 0 2.5-1 2.5-2.5V6c0-1.5-1.5-3-5-3z', 'M9.5 6h.01', 'M12 21c4 0 4-2 4-3v-2h-4v-1h6c2 0 3-1.5 3-4s-1-4-3-4h-2'],
+    django: ['M5 4h8a6 6 0 0 1 0 12H9v4', 'M9 8v4h4'],
+    node: ['M12 2.5 20 7v10l-8 4.5L4 17V7z', 'M12 8v8', 'M9 10.5c0-1.5 6-1.5 6 0'],
+    static: ['M4 5h16v14H4z', 'M4 9h16', 'M8 13l-2 2 2 2', 'M16 13l2 2-2 2'],
+    frontend: ['M4 4h16v12H4z', 'M9 20h6', 'M12 16v4', 'M8 9l-2 2 2 2', 'M16 9l2 2-2 2', 'M13 8l-2 6'],
+    go: ['M4 12h9', 'M9 8l4 4-4 4', 'M17 6v12'],
+    java: ['M7 20h10', 'M6 11h10v4a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4z', 'M16 12h1.5a2 2 0 0 1 0 4H16', 'M9 4c1 1.5-1 2-0 3.5', 'M12.5 4c1 1.5-1 2 0 3.5'],
+    compose: ['M12 3 3 7.5l9 4.5 9-4.5z', 'M3 12l9 4.5 9-4.5', 'M3 16.5 12 21l9-4.5'],
+    composefile: ['M12 3 3 7.5l9 4.5 9-4.5z', 'M3 12l9 4.5 9-4.5', 'M3 16.5 12 21l9-4.5'],
+    instructions: ['M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 13h7', 'M9 17h5'],
     actions: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 16.5h7', 'M16.5 13v7'],
     inventory: [
       'M4.5 4h15A1.5 1.5 0 0 1 21 5.5v3a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 8.5v-3A1.5 1.5 0 0 1 4.5 4z',
@@ -489,6 +499,66 @@
       copy: 'Copy message',
       words: AC_ERROR_WORDS,
       wordsTitle: 'New to reading Argo CD errors? Words you will see',
+    },
+    'docker/concepts': {
+      groups: DK_CONCEPT_GROUPS,
+      title: 'Docker concepts, explained',
+      lede: 'Docker packs an app and what it needs into one unit. These are the ideas behind every Dockerfile. Press the ? to see what each one means.',
+      find: 'Find an idea, such as layer, volume or multi-stage',
+      noun: 'ideas',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: DK_CONCEPT_WORDS,
+      wordsTitle: 'New to Docker? Words you will see',
+    },
+    'docker/instructions': {
+      groups: DK_INSTR_GROUPS,
+      title: 'Dockerfile instructions, explained',
+      lede: 'Every Dockerfile line starts with a keyword. Press the ? to see what each one does, and what to watch out for.',
+      find: 'Find an instruction, such as COPY, CMD or USER',
+      noun: 'instructions',
+      piece: 'The line, piece by piece',
+      col: 'Part',
+      copy: 'Copy example',
+      words: DK_INSTR_WORDS,
+      wordsTitle: 'New to Dockerfiles? Words you will see',
+    },
+    'docker/commands': {
+      groups: DK_COMMAND_GROUPS,
+      title: 'Docker commands, explained',
+      lede: 'The docker command builds images and runs containers. Press the ? to see what each command does and what every part means.',
+      find: 'Find a command, such as run, logs or prune',
+      noun: 'commands',
+      piece: 'The command, piece by piece',
+      col: 'Part',
+      copy: 'Copy command',
+      words: DK_COMMAND_WORDS,
+      wordsTitle: 'New to the docker command? Words you will see',
+    },
+    'docker/composefile': {
+      groups: DK_COMPOSE_GROUPS,
+      title: 'Docker Compose, explained',
+      lede: 'Compose starts several containers together from one file. Press the ? to see what each setting and command does.',
+      find: 'Find a setting, such as ports, volumes or depends_on',
+      noun: 'entries',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: DK_COMPOSE_WORDS,
+      wordsTitle: 'New to Compose? Words you will see',
+    },
+    'docker/errors': {
+      groups: DK_ERROR_GROUPS,
+      title: 'Docker errors, in plain English',
+      lede: 'Match the last lines of the error with an entry here. Each one says what it means and how to fix it.',
+      find: 'Find an error, such as denied, port or exit code',
+      noun: 'errors',
+      piece: 'The message, piece by piece',
+      col: 'Part',
+      copy: 'Copy message',
+      words: DK_ERROR_WORDS,
+      wordsTitle: 'New to reading Docker errors? Words you will see',
     },
     'jenkins/concepts': {
       groups: JK_CONCEPT_GROUPS,
@@ -1458,6 +1528,8 @@
     ['tfvars', 'terraform.tfvars', 'terraform.tfvars'],
     ['compose', 'Docker Compose (docker-compose.yml)', 'docker-compose.yml'],
     ['dockerfile', 'Dockerfile', 'Dockerfile'],
+    ['dockerignore', '.dockerignore', '.dockerignore'],
+    ['nginx', 'nginx.conf (nginx settings)', 'nginx.conf'],
     ['shell', 'Shell script (.sh)', 'script.sh'],
     ['env', '.env file', '.env.example'],
   ];
@@ -1475,7 +1547,9 @@
       if (/\.tfvars$/.test(n)) return 'tfvars';
       if (/\.tf$/.test(n)) return 'terraform';
       if (/^(docker-)?compose(\..+)?\.ya?ml$/.test(n)) return 'compose';
-      if (n === 'Dockerfile' || /^Dockerfile\./.test(n)) return 'dockerfile';
+      if (n === 'Dockerfile' || /^Dockerfile\./.test(n) || /\.dockerfile$/i.test(n)) return 'dockerfile';
+      if (n === '.dockerignore') return 'dockerignore';
+      if (/^nginx.*\.conf$/.test(n) || n === 'default.conf') return 'nginx';
       if (/\.sh$/.test(n)) return 'shell';
       if (/^\.env/.test(n)) return 'env';
     }
@@ -1487,6 +1561,7 @@
     const first = t.split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) || '';
     if (/^FROM\s/i.test(first)) return 'dockerfile';
     if (/^\s*services:\s*$/m.test(t)) return 'compose';
+    if (/^\s*server\s*\{/m.test(t) && /^\s*(listen|location|root)\b/m.test(t)) return 'nginx';
     if (/^#!.*\b(ba)?sh\b/.test(t)) return 'shell';
     if (/^\[defaults\]/m.test(t)) return 'cfg';
     if (/^\s*jenkins:\s*$/m.test(t)) return 'jcasc';
@@ -1579,7 +1654,7 @@
       }
       const spec = CHECK_KINDS.find((k) => k[0] === picked);
       const fileName = file.files[0] ? file.files[0].name : '';
-      const path = kind.value === 'auto' && fileName && picked !== 'tasks' && picked !== 'groovy' && picked !== 'workflow' && picked !== 'dependabot' ? fileName : spec[2];
+      const path = kind.value === 'auto' && fileName && picked !== 'tasks' && picked !== 'groovy' && picked !== 'workflow' && picked !== 'dependabot' && picked !== 'dockerfile' && picked !== 'dockerignore' && picked !== 'nginx' && picked !== 'argocd' ? fileName : spec[2];
       const files = [{ path, lines: text.replace(/\n$/, '').split('\n').map((t) => ({ t })) }];
       let res;
       try {

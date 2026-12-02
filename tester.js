@@ -981,23 +981,6 @@ const Tester = (() => {
     else if (/PUBLIC_KEY=/.test(t)) out.push({ file: file.path, level: 'pass', name: 'Only a public key', detail: 'Only the public half of the key is in the script, which is safe.' });
   }
 
-  function checkDockerfile(file, files, out) {
-    const lines = textOf(file).split('\n').filter((l) => l.trim() && !/^\s*#/.test(l));
-    out.push(/^FROM\s/i.test(lines[0] || '') ? { file: file.path, level: 'pass', name: 'Starts with FROM', detail: lines[0].trim() } : { file: file.path, level: 'error', name: 'Starts with FROM', detail: 'A Dockerfile must start with FROM.' });
-    const from = (lines[0] || '').match(/^FROM\s+(\S+)/i);
-    if (from) out.push(/:latest$|^[^:]+$/.test(from[1]) ? { file: file.path, level: 'warn', name: 'Image is pinned', detail: `${from[1]} has no fixed version tag.` } : { file: file.path, level: 'pass', name: 'Image is pinned', detail: `Uses a tagged image (${from[1]}).` });
-    const users = lines.filter((l) => /^USER\s/i.test(l));
-    const last = users[users.length - 1];
-    out.push(last && !/root/i.test(last) ? { file: file.path, level: 'pass', name: 'Runs as a normal user', detail: `The last USER is ${last.replace(/^USER\s+/i, '')}.` } : { file: file.path, level: 'warn', name: 'Runs as a normal user', detail: 'End the file with USER set to a non-root user.' });
-    for (const l of lines) {
-      const m = l.match(/^COPY\s+(?:--\S+\s+)*(\S+)\s+\S+/i);
-      if (m && !m[1].startsWith('--') && !files.some((f) => f.path === m[1] || base(f.path) === base(m[1]))) {
-        out.push({ file: file.path, level: 'warn', name: 'COPY source exists', detail: `${m[1]} is copied in, but is not among these files.` });
-      } else if (m) out.push({ file: file.path, level: 'pass', name: 'COPY source exists', detail: `${m[1]} is in the build.` });
-    }
-    if (/apt-get install(?![^\n]*-y)/.test(textOf(file).replace(/\\\n/g, ' '))) out.push({ file: file.path, level: 'warn', name: 'apt-get has -y', detail: 'apt-get install without -y stops and waits for a keypress during a build.' });
-  }
-
   function checkPlugins(file, out) {
     const lines = textOf(file).split('\n').map((l, i) => [l.replace(/#.*$/, '').trim(), i + 1]).filter(([l]) => l);
     const seen = new Set();
@@ -1026,7 +1009,7 @@ const Tester = (() => {
   }
 
   function envVarsIn(text) {
-    return [...text.matchAll(/\$\{([A-Z][A-Z0-9_]*)\}/g)].map((m) => m[1]);
+    return [...text.matchAll(/(?<!\$)\$\{([A-Z][A-Z0-9_]*)(?::?[-?+][^}]*)?\}/g)].map((m) => m[1]);
   }
 
   function checkCompose(file, files, out) {
@@ -1059,6 +1042,24 @@ const Tester = (() => {
       const literal = pairs.find(([k, v]) => SECRET_NAME.test(k) && typeof v === 'string' && !PLACEHOLDER.test(v));
       out.push(literal ? { file: file.path, level: 'error', name: 'No secrets in compose', detail: `${name}: ${literal[0]} is written in the file. Use \${NAME} and a .env file.`, line: lineOf(s) } : { file: file.path, level: 'pass', name: 'No secrets in compose', detail: `${name}: secrets come from variables, not from the file.` });
       out.push(s.restart ? { file: file.path, level: 'pass', name: 'Restart policy', detail: `${name} restarts: ${s.restart}.` } : { file: file.path, level: 'info', name: 'Restart policy', detail: `${name} will not restart after a reboot.` });
+    }
+    if (value.version !== undefined) out.push({ file: file.path, level: 'info', name: 'No version line', detail: 'The "version:" line is obsolete. Current Docker Compose ignores it and prints a warning. Delete it.', line: keyLine(value, 'version') });
+    for (const [name, s] of Object.entries(svcs)) {
+      if (!isObj(s)) continue;
+      if (typeof s.image === 'string') {
+        const img = s.image.replace(/^[^/]*:\d+\//, '');
+        if (!/\$\{/.test(img) && (!/:/.test(img) || /:latest$/.test(img))) out.push({ file: file.path, level: 'warn', name: 'Image is pinned', detail: `${name}: ${s.image} has no fixed version tag. Write a tag such as postgres:17-alpine.`, line: lineOf(s) });
+      }
+      for (const p of isArr(s.ports) ? s.ports : []) {
+        const m = /^(?:(\d+\.\d+\.\d+\.\d+):)?(\d+):(\d+)$/.exec(String(p));
+        if (m && !m[1] && [3306, 5432, 27017, 6379, 9200, 11211].includes(Number(m[3]))) out.push({ file: file.path, level: 'warn', name: 'Database port is private', detail: `${name} publishes port ${m[3]} to the whole network. Write "127.0.0.1:${m[2]}:${m[3]}" so only this machine can connect, or remove it.`, line: lineOf(s) });
+      }
+      if (isObj(s.depends_on)) for (const [dep, c] of Object.entries(s.depends_on)) {
+        if (isObj(c) && c.condition === 'service_healthy' && isObj(svcs[dep]) && !svcs[dep].healthcheck) out.push({ file: file.path, level: 'error', name: 'Healthy needs a healthcheck', detail: `${name} waits for ${dep} to be healthy, but ${dep} has no healthcheck, so it never becomes healthy.`, line: lineOf(s) });
+        else if (isObj(c) && c.condition === 'service_healthy') out.push({ file: file.path, level: 'pass', name: 'Healthy needs a healthcheck', detail: `${name} waits for ${dep}, which has a healthcheck.` });
+      }
+      const dp = isArr(s.depends_on) ? s.depends_on : isObj(s.depends_on) ? Object.keys(s.depends_on) : [];
+      for (const dep of dp) if (!svcs[dep]) out.push({ file: file.path, level: 'error', name: 'depends_on exists', detail: `${name} depends on "${dep}", but there is no such service.`, line: lineOf(s) });
     }
     // Variables like ${X} need a value in .env.example
     const env = files.find((f) => base(f.path) === '.env.example');
@@ -2234,6 +2235,232 @@ const Tester = (() => {
   }
 
   /* ---------------------------------------------------------------- *
+   *  Dockerfile, .dockerignore and nginx.conf
+   * ---------------------------------------------------------------- */
+
+  // Reads a Dockerfile into instructions, joining lines that end with "\".
+  function dkParse(text) {
+    const raw = text.split('\n');
+    const ins = [];
+    for (let i = 0; i < raw.length; i++) {
+      let s = raw[i].replace(/\r$/, '');
+      if (!s.trim() || /^\s*#/.test(s)) continue;
+      const start = i + 1;
+      while (/\\\s*$/.test(s) && i + 1 < raw.length) {
+        i++;
+        const nx = raw[i].replace(/\r$/, '');
+        if (/^\s*#/.test(nx)) { s = s.replace(/\\\s*$/, ''); continue; }
+        s = s.replace(/\\\s*$/, ' ') + nx.trim();
+      }
+      const m = /^\s*([A-Za-z]+)\s*(.*)$/.exec(s);
+      if (m) ins.push({ kw: m[1].toUpperCase(), args: m[2].trim(), line: start });
+    }
+    return ins;
+  }
+
+  function dkStages(ins) {
+    const stages = [];
+    for (const i of ins) {
+      if (i.kw === 'FROM') {
+        const m = /^(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(i.args);
+        stages.push({ image: m ? m[1] : '', alias: m && m[2] ? m[2] : '', line: i.line, ins: [] });
+      } else if (stages.length) stages[stages.length - 1].ins.push(i);
+    }
+    return stages;
+  }
+
+  const DK_INSTALL = /\b(pip3? install|npm ci|npm install|yarn install|pnpm install|go mod download|mvn\b[^\n]*(dependency|package)|bundle install|composer install)/;
+
+  function checkDockerfile(file, files, out) {
+    const F = file.path;
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const ins = dkParse(textOf(file));
+    const firstReal = ins.find((i) => i.kw !== 'ARG');
+    if (!firstReal || firstReal.kw !== 'FROM') {
+      add('error', 'Starts with FROM', 'A Dockerfile must start with FROM (only ARG may come before it).', firstReal ? firstReal.line : 1);
+      return null;
+    }
+    add('pass', 'Starts with FROM', `Starts from ${firstReal.args.split(/\s/)[0]}.`);
+    const stages = dkStages(ins);
+    const names = new Set();
+    let n = 0;
+    for (const s of stages) {
+      n++;
+      const img = s.image;
+      const prior = stages.slice(0, n - 1).some((p) => p.alias && p.alias.toLowerCase() === img.toLowerCase());
+      if (s.alias) {
+        if (names.has(s.alias.toLowerCase())) add('error', 'Stage names are unique', `Two stages are named "${s.alias}".`, s.line);
+        names.add(s.alias.toLowerCase());
+      }
+      if (prior || img.toLowerCase() === 'scratch' || /\$\{?\w/.test(img)) continue;
+      if (/@sha256:/.test(img)) add('pass', 'Image is pinned', `${img} is pinned to a digest.`, s.line);
+      else if (!/:/.test(img.replace(/^[^/]*:\d+\//, '')) || /:latest$/.test(img)) add('warn', 'Image is pinned', `${img} has no fixed version tag, so a rebuild may pull something different. Write a tag such as python:3.13-slim.`, s.line);
+      else add('pass', 'Image is pinned', `${img} has a version tag.`, s.line);
+    }
+    // COPY --from must name an earlier stage or an image
+    stages.forEach((s, idx) => {
+      for (const i of s.ins) {
+        const m = /--from=(\S+)/i.exec(i.kw === 'COPY' ? i.args : '');
+        if (!m) continue;
+        const ref = m[1];
+        const known = stages.slice(0, idx).some((p) => p.alias && p.alias.toLowerCase() === ref.toLowerCase());
+        if (/^\d+$/.test(ref)) { if (Number(ref) >= idx) add('error', 'COPY --from points back', `Stage ${ref} is not before this one.`, i.line); }
+        else if (!known && !/[/:.]/.test(ref)) add('error', 'COPY --from names a stage', `"${ref}" is not the name of an earlier stage. Name one with FROM ... AS ${ref}.`, i.line);
+        else if (known) add('pass', 'COPY --from names a stage', `Copies from the stage "${ref}".`, i.line);
+      }
+    });
+    const last = stages[stages.length - 1];
+    const users = last.ins.filter((i) => i.kw === 'USER');
+    const lu = users[users.length - 1];
+    if (lu && !/^(root|0)(:|$)/i.test(lu.args)) add('pass', 'Runs as a normal user', `The last USER is ${lu.args}.`, lu.line);
+    else if (lu) add('warn', 'Runs as a normal user', 'The last USER is root. If the app is ever hacked, the attacker is root inside the container. Add a normal user and switch to it.', lu.line);
+    else add('warn', 'Runs as a normal user', 'No USER line, so the app runs as root. Add a normal user and switch to it with USER.');
+    // text-level checks across all stages
+    const all = ins;
+    const hasIgnore = files.some((f) => base(f.path) === '.dockerignore');
+    const outside = [];
+    for (const i of all) {
+      if (i.kw === 'COPY' || i.kw === 'ADD') {
+        const parts = i.args.replace(/--\S+\s*/g, '').split(/\s+/).filter(Boolean);
+        const srcs = parts.slice(0, -1);
+        const fromStage = /--from=/.test(i.args);
+        if (i.kw === 'ADD' && srcs.some((x) => /^https?:\/\//.test(x))) add('warn', 'ADD downloads a URL', 'ADD with a web address has no checksum and no cache control. Use RUN curl with a checksum, or COPY a file you already have.', i.line);
+        else if (i.kw === 'ADD' && !srcs.some((x) => /\.(tar|tgz|gz|xz|bz2)$/.test(x))) add('info', 'Prefer COPY', 'ADD does more than copy (it unpacks archives and downloads). Use COPY unless you need that.', i.line);
+        if (fromStage) continue;
+        for (const s of srcs) {
+          if (/^\.env($|\.)/.test(s) && !/example/.test(s)) add('error', 'No secrets are copied in', `${s} would put your real settings into the image. Pass them at run time with --env-file instead.`, i.line);
+          if (s === '.' || /[*?]/.test(s) || s.startsWith('/') || /^https?:/.test(s)) continue;
+          const hit = files.some((f) => f.path === s || base(f.path) === base(s));
+          if (hit) add('pass', 'COPY source exists', `${s} is in the build.`, i.line);
+          else outside.push(s);
+        }
+      }
+      if (i.kw === 'ENV' || i.kw === 'ARG') {
+        const pairs = [...i.args.matchAll(/([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S+)/g)];
+        const alt = pairs.length ? [] : /^([A-Za-z_][A-Za-z0-9_]*)\s+(\S.*)$/.exec(i.args) ? [/^([A-Za-z_][A-Za-z0-9_]*)\s+(\S.*)$/.exec(i.args)] : [];
+        for (const m of [...pairs, ...alt]) {
+          const v = m[2].replace(/^["']|["']$/g, '');
+          if (SECRET_NAME.test(m[1]) && v && !PLACEHOLDER.test(v)) add('error', 'No secrets in the image', `${i.kw} ${m[1]} has a value written in the file. It stays in the image and shows in docker history. Pass it at run time instead.`, i.line);
+        }
+      }
+      if (i.kw === 'RUN') {
+        if (/apt-get install(?![^&;|]*\s-y\b)(?![^&;|]*--yes)/.test(i.args)) add('warn', 'apt-get has -y', 'apt-get install without -y stops and waits for a keypress during a build, so the build fails.', i.line);
+        if (/apt-get update/.test(i.args) && !/apt-get install/.test(i.args)) add('warn', 'apt-get update and install together', 'Run apt-get update and apt-get install in the same RUN. Alone, the update is cached and later installs can fail with "Unable to locate package".', i.line);
+        if (/apt-get install/.test(i.args) && !/rm -rf \/var\/lib\/apt\/lists/.test(i.args)) add('info', 'apt lists are cleaned', 'Add "&& rm -rf /var/lib/apt/lists/*" to the same RUN so the package lists do not stay in the image.', i.line);
+        if (/\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba)?sh\b/.test(i.args)) add('warn', 'No blind downloads', 'Piping a download straight into a shell runs whatever the server sends. Download, check a checksum, then run.', i.line);
+        if (/(^|[\s;&|])sudo\s/.test(i.args)) add('warn', 'No sudo in a Dockerfile', 'Build steps already run as root, and sudo is not installed in most images. Remove it.', i.line);
+        if (/^cd\s/.test(i.args) || /&&\s*cd\s/.test(i.args)) add('info', 'Use WORKDIR', 'RUN cd ... only lasts for that one line. WORKDIR sets the folder for every later line.', i.line);
+        if (/pip3? install/.test(i.args) && !/--no-cache-dir/.test(i.args) && !all.some((x) => x.kw === 'ENV' && /PIP_NO_CACHE_DIR/.test(x.args))) add('info', 'pip cache is off', 'Add --no-cache-dir to pip install (or ENV PIP_NO_CACHE_DIR=1). The cache only makes the image bigger.', i.line);
+      }
+      if (i.kw === 'EXPOSE') {
+        for (const p of i.args.split(/\s+/)) {
+          const num = /^(\d+)(\/(tcp|udp))?$/.exec(p);
+          if (!num || Number(num[1]) < 1 || Number(num[1]) > 65535) { if (!/\$\{?\w/.test(p)) add('error', 'EXPOSE is a port', `"${p}" is not a port number (1 to 65535).`, i.line); }
+          else if (Number(num[1]) < 1024 && lu && !/^(root|0)/i.test(lu.args)) add('info', 'Low port, normal user', `Port ${num[1]} is below 1024. A normal user cannot open it, so the app must listen on a higher port.`, i.line);
+        }
+      }
+      if ((i.kw === 'CMD' || i.kw === 'ENTRYPOINT') && !/^\[/.test(i.args)) add('info', 'Exec form for CMD', `${i.kw} ${i.args.length > 40 ? i.args.slice(0, 38) + '...' : i.args} is in shell form. Write it as ${i.kw} ["program", "arg"] so the app receives stop signals and shuts down at once.`, i.line);
+      if (i.kw === 'WORKDIR' && !/^[/$]/.test(i.args) && !/^[A-Za-z]:/.test(i.args)) add('info', 'WORKDIR is absolute', `WORKDIR ${i.args} is relative. Start it with / so it does not depend on an earlier WORKDIR.`, i.line);
+    }
+    if (outside.length) add('info', 'COPY sources', `${[...new Set(outside)].join(', ')} come from your project folder (the build context). They are not among these files, so make sure they exist next to the Dockerfile.`);
+    // cache order: copying all code before installing packages
+    stages.forEach((s) => {
+      const copyAll = s.ins.findIndex((i) => i.kw === 'COPY' && !/--from=/.test(i.args) && /^(--\S+\s+)*\.\s+\S+/.test(i.args));
+      if (copyAll < 0) return;
+      const inst = s.ins.findIndex((i, k) => k > copyAll && i.kw === 'RUN' && DK_INSTALL.test(i.args));
+      if (inst > -1) add('info', 'Install packages before copying code', 'All the code is copied before the packages are installed. Every code change then reinstalls every package. Copy only the package list first (requirements.txt, package.json, go.mod), install, and copy the rest after.', s.ins[inst].line);
+    });
+    if (all.some((i) => (i.kw === 'COPY' || i.kw === 'ADD') && /^(--\S+\s+)*\.\s+\S+/.test(i.args) && !/--from=/.test(i.args))) {
+      if (!hasIgnore) add(files.length > 1 ? 'warn' : 'info', 'Has a .dockerignore', 'COPY . . copies everything, including .git and any .env file. Add a .dockerignore that lists what to leave out.');
+      else add('pass', 'Has a .dockerignore', 'A .dockerignore keeps unwanted files out of the build.');
+    }
+    if (!all.some((i) => i.kw === 'HEALTHCHECK')) add('info', 'Health check', 'No HEALTHCHECK. Docker can only tell the app is running, not that it works. Compose or Kubernetes can supply one instead.');
+    else add('pass', 'Health check', 'A HEALTHCHECK is set.');
+    return { stages, ins, hasIgnore };
+  }
+
+  function dryDockerfile(info) {
+    const L = [line('$ docker build -t myapp .', 'cmd')];
+    let k = 0;
+    let firstCode = -1;
+    info.stages.forEach((s, si) => {
+      L.push(line(`[stage ${si + 1}/${info.stages.length}] FROM ${s.image}${s.alias ? ' AS ' + s.alias : ''}`, 'changed'));
+      L.push(line(`    pulls the base image${si === info.stages.length - 1 ? ' (this stage becomes the final image)' : ' (this stage is only used to build; it is thrown away)'}`, 'out'));
+      for (const i of s.ins) {
+        const meta = ['ENV', 'EXPOSE', 'USER', 'WORKDIR', 'CMD', 'ENTRYPOINT', 'HEALTHCHECK', 'LABEL', 'ARG', 'VOLUME', 'SHELL', 'STOPSIGNAL'].includes(i.kw);
+        const txt = `${i.kw} ${i.args}`;
+        const short = txt.length > 78 ? txt.slice(0, 76) + '...' : txt;
+        if (meta) L.push(line(`    ${short}`, 'out'));
+        else {
+          k++;
+          L.push(line(`    ${short}`, 'ok'));
+          L.push(line(`        new layer ${k}${i.kw === 'COPY' ? (/--from=/.test(i.args) ? ': files from an earlier stage' : ': files from your project') : ''}`, 'why'));
+          if (firstCode < 0 && i.kw === 'COPY' && !/--from=/.test(i.args) && /^(--\S+\s+)*\.\s+\S+/.test(i.args)) firstCode = k;
+        }
+      }
+    });
+    const f = info.stages[info.stages.length - 1];
+    const get = (kw) => f.ins.filter((i) => i.kw === kw).pop();
+    const u = get('USER');
+    const e = get('EXPOSE');
+    const c = get('CMD') || get('ENTRYPOINT');
+    L.push(line('', 'out'));
+    L.push(line('Final image:', 'cmd'));
+    L.push(line(`    runs as ${u ? u.args : 'root'}`, u && !/^(root|0)/i.test(u.args) ? 'ok' : 'out'));
+    if (e) L.push(line(`    listens on ${e.args} (open it with -p HOST:${e.args.split(/\s/)[0].split('/')[0]})`, 'out'));
+    L.push(line(`    starts with ${c ? c.kw + ' ' + (c.args.length > 60 ? c.args.slice(0, 58) + '...' : c.args) : 'the base image’s own command'}`, 'out'));
+    L.push(line('', 'out'));
+    L.push(line('Next time you change one code file:', 'cmd'));
+    if (firstCode > 0) L.push(line(`    layers before ${firstCode} come from the cache (instant). Layer ${firstCode} onward is rebuilt.`, 'changed'));
+    else L.push(line('    only the layers after the changed file are rebuilt; everything before comes from the cache.', 'changed'));
+    L.push(line('# Docker builds in your own machine. This is a description, not a real build.', 'why'));
+    return L;
+  }
+
+  function checkDockerignore(file, files, out) {
+    const F = file.path;
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const rules = textOf(file).split('\n').map((l, i) => [l.trim(), i + 1]).filter(([l]) => l && !l.startsWith('#'));
+    const has = (re) => rules.some(([l]) => re.test(l));
+    add('pass', 'Has rules', `${rules.length} rule(s).`);
+    if (has(/^\.git\/?$/)) add('pass', 'Skips .git', 'Your history stays out of the image.');
+    else add('warn', 'Skips .git', 'Add ".git". Without it, your whole history is uploaded on every build and can end up in the image.');
+    if (has(/^\.env(\*|\.\*)?$/) || has(/^\*\*?\/?\.env/)) add('pass', 'Skips .env', 'Real settings stay out of the image.');
+    else add('warn', 'Skips .env', 'Add ".env". A .env file holds real passwords and must never be copied into an image.');
+    const df = files.find((f) => base(f.path) === 'Dockerfile');
+    if (df && /node_modules|npm/.test(textOf(df)) && !has(/^node_modules\/?$/)) add('warn', 'Skips node_modules', 'Your Dockerfile uses npm, but node_modules is not ignored. A copy from your machine can overwrite the packages installed inside the image.');
+    const bad = rules.find(([l]) => /^\//.test(l) && l.length > 1);
+    if (bad) add('info', 'Rule paths', `"${bad[0]}" starts with /. Paths here are relative to the build folder, and a leading / is ignored.`, bad[1]);
+  }
+
+  function checkNginx(file, out) {
+    const F = file.path;
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const text = textOf(file);
+    const raw = text.split('\n');
+    let depth = 0;
+    let bad = null;
+    raw.forEach((l, i) => {
+      const s = l.replace(/#.*$/, '').trim();
+      if (!s) return;
+      for (const c of s) { if (c === '{') depth++; else if (c === '}') depth--; }
+      if (!/[{};]$/.test(s) && !bad) bad = [s, i + 1];
+    });
+    if (depth !== 0) add('error', 'Braces match', depth > 0 ? 'A { is never closed.' : 'A } has no matching {.');
+    else add('pass', 'Braces match', 'Every { has a }.');
+    if (bad) add('error', 'Lines end with ;', `"${bad[0]}" must end with a semicolon.`, bad[1]);
+    else add('pass', 'Lines end with ;', 'Every setting ends with ;.');
+    const listen = /^\s*listen\s+(\d+)/m.exec(text);
+    if (!listen) add('warn', 'Has listen', 'No "listen" line, so nginx uses its default port 80.');
+    else if (Number(listen[1]) < 1024) add('warn', 'Port works without root', `listen ${listen[1]} is below 1024. A container that runs as a normal user cannot open it. Use 8080.`);
+    else add('pass', 'Port works without root', `Listens on ${listen[1]}, which a normal user may open.`);
+    if (/^\s*root\s/m.test(text) && /^\s*try_files/m.test(text)) add('pass', 'Serves files', 'Has root and try_files.');
+    else if (!/proxy_pass/.test(text)) add('warn', 'Serves files', 'Needs "root" and a "location /" with try_files to serve your site.');
+    if (/add_header/.test(text) && !/server_tokens\s+off/.test(text)) add('info', 'Hides the version', 'Add "server_tokens off;" so visitors cannot see the nginx version.');
+    if (/location[^{]*\{[^}]*add_header/.test(text.replace(/\n/g, ' '))) add('info', 'add_header inside location', 'An add_header inside a location replaces every header set outside it. Put all the headers in one place.');
+  }
+
+  /* ---------------------------------------------------------------- *
    *  Entry point
    * ---------------------------------------------------------------- */
 
@@ -2281,8 +2508,12 @@ const Tester = (() => {
           if (info && info.pipe) runs.push({ title: 'What Jenkins would do', note: 'Simulated: Stanza walks through your stages the way Jenkins would. Your own commands are not run.', lines: dryJenkins(info) });
         } else if (/\.groovy$/.test(p)) checkGroovyLib(f, checks);
         else if (b === 'plugins.txt') checkPlugins(f, checks);
-        else if (b === 'Dockerfile') checkDockerfile(f, files, checks);
-        else if (b === 'docker-compose.yml' || /docker-compose\..*\.ya?ml$/.test(b)) {
+        else if (b === 'Dockerfile') {
+          const d = checkDockerfile(f, files, checks);
+          if (d) runs.push({ title: 'What Docker would do', note: 'Simulated: walks through the build the way Docker would. Nothing is built or run.', lines: dryDockerfile(d) });
+        } else if (b === '.dockerignore') checkDockerignore(f, files, checks);
+        else if (b === 'nginx.conf') checkNginx(f, checks);
+        else if (b === 'docker-compose.yml' || /docker-compose\..*\.ya?ml$/.test(b) || /^compose(\..*)?\.ya?ml$/.test(b)) {
           const c = checkCompose(f, files, checks);
           if (c) runs.push({ title: 'What Docker Compose would do', note: 'Simulated: shows what "docker compose up -d" would create.', lines: dryCompose(f, c) });
         } else if (b === 'jenkins.yaml') {

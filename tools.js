@@ -1704,6 +1704,9 @@ const GHA_TOOLS_LIST = GHA_ORDER.map((id) => GHA_TOOLS_ALL.find((x) => x.id === 
 const ARGOCD_TOOLS_ALL = typeof ARGOCD_TOOLS !== 'undefined' ? ARGOCD_TOOLS : require('./argocd.js').ARGOCD_TOOLS;
 const ARGOCD_ORDER = ['install', 'repo', 'project', 'application', 'appset'];
 const ARGOCD_TOOLS_LIST = ARGOCD_ORDER.map((id) => ARGOCD_TOOLS_ALL.find((x) => x.id === id));
+const DOCKER_TOOLS_ALL = typeof DOCKER_TOOLS !== 'undefined' ? DOCKER_TOOLS : require('./docker.js').DOCKER_TOOLS;
+const DOCKER_ORDER = ['python', 'django', 'node', 'static', 'frontend', 'go', 'java', 'compose'];
+const DOCKER_TOOLS_LIST = DOCKER_ORDER.map((id) => DOCKER_TOOLS_ALL.find((x) => x.id === id));
 const TERRAFORM_TOOLS_LIST = typeof TERRAFORM_TOOLS !== 'undefined' ? TERRAFORM_TOOLS : require('./terraform.js').TERRAFORM_TOOLS;
 
 const SUITES = [
@@ -1773,12 +1776,13 @@ const SUITES = [
     id: 'docker',
     label: 'Docker',
     icon: 'brand/tools/docker.svg',
-    tools: [],
-    plannedIntro:
-      'Docker packages an app and everything it needs into one unit. These generators are planned for the next builds.',
-    planned: [
-      { name: 'Dockerfile', text: 'Pick a language and get a Dockerfile that follows best practice, with every line explained.' },
-      { name: 'Docker Compose', text: 'An app and its database in one file, with ports, volumes and settings.' },
+    tools: DOCKER_TOOLS_LIST,
+    references: [
+      { id: 'concepts', label: 'Concepts' },
+      { id: 'instructions', label: 'Dockerfile' },
+      { id: 'commands', label: 'Commands' },
+      { id: 'composefile', label: 'Compose file' },
+      { id: 'errors', label: 'Errors' },
     ],
   },
 ];
