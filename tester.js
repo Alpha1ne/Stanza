@@ -2461,6 +2461,347 @@ const Tester = (() => {
   }
 
   /* ---------------------------------------------------------------- *
+   *  Kubernetes manifests
+   * ---------------------------------------------------------------- */
+
+  const KS_APIS = {
+    Deployment: 'apps/v1', StatefulSet: 'apps/v1', DaemonSet: 'apps/v1', ReplicaSet: 'apps/v1',
+    Pod: 'v1', Service: 'v1', ConfigMap: 'v1', Secret: 'v1', Namespace: 'v1', ServiceAccount: 'v1',
+    PersistentVolumeClaim: 'v1', ResourceQuota: 'v1', LimitRange: 'v1',
+    Ingress: 'networking.k8s.io/v1', NetworkPolicy: 'networking.k8s.io/v1',
+    HorizontalPodAutoscaler: 'autoscaling/v2', CronJob: 'batch/v1', Job: 'batch/v1',
+    PodDisruptionBudget: 'policy/v1', Role: 'rbac.authorization.k8s.io/v1', ClusterRole: 'rbac.authorization.k8s.io/v1',
+    RoleBinding: 'rbac.authorization.k8s.io/v1', ClusterRoleBinding: 'rbac.authorization.k8s.io/v1',
+  };
+  const KS_REMOVED = new Set(['extensions/v1beta1', 'apps/v1beta1', 'apps/v1beta2', 'networking.k8s.io/v1beta1', 'autoscaling/v2beta1', 'autoscaling/v2beta2', 'batch/v1beta1', 'policy/v1beta1']);
+  const KS_WORKLOADS = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'Pod']);
+  const KS_NAME = /^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/;
+
+  function ksCpu(s) {
+    const t = String(s).trim();
+    if (/^\d+m$/.test(t)) return parseInt(t, 10);
+    if (/^\d*\.?\d+$/.test(t)) return Math.round(parseFloat(t) * 1000);
+    return null;
+  }
+  function ksMem(s) {
+    const m = /^(\d*\.?\d+)\s*(Ki|Mi|Gi|Ti|k|K|M|G|T)?$/.exec(String(s).trim());
+    if (!m) return null;
+    const u = { Ki: 1024, Mi: 1048576, Gi: 1073741824, Ti: 1099511627776, k: 1e3, K: 1e3, M: 1e6, G: 1e9, T: 1e12 };
+    return parseFloat(m[1]) * (u[m[2]] || 1);
+  }
+
+  function ksIsManifest(text) {
+    return /^apiVersion:\s*\S/m.test(text) && /^kind:\s*\S/m.test(text) && !/^apiVersion:\s*argoproj\.io\//m.test(text);
+  }
+
+  // Every Kubernetes object in every file: [{file, off, v}]
+  function ksCollect(files) {
+    const all = [];
+    for (const f of files) {
+      if (!/\.ya?ml$/.test(f.path)) continue;
+      const text = textOf(f);
+      if (!ksIsManifest(text)) continue;
+      for (const doc of acDocs(text)) {
+        const { value: v, errors } = parseYaml(doc.lines.join('\n'));
+        if (!errors.length && isObj(v) && v.kind && v.apiVersion) all.push({ file: f.path, off: doc.start, v });
+      }
+    }
+    return all;
+  }
+
+  function ksPodSpec(v) {
+    const k = strOf(v.kind);
+    const s = isObj(v.spec) ? v.spec : {};
+    if (k === 'Pod') return { ps: s, labels: isObj(v.metadata && v.metadata.labels) ? v.metadata.labels : {}, tpl: null };
+    if (k === 'CronJob') {
+      const t = s.jobTemplate && s.jobTemplate.spec && s.jobTemplate.spec.template;
+      return isObj(t) ? { ps: isObj(t.spec) ? t.spec : {}, labels: isObj(t.metadata && t.metadata.labels) ? t.metadata.labels : {}, tpl: t } : null;
+    }
+    const t = s.template;
+    return isObj(t) ? { ps: isObj(t.spec) ? t.spec : {}, labels: isObj(t.metadata && t.metadata.labels) ? t.metadata.labels : {}, tpl: t } : null;
+  }
+
+  const ksLabelsFit = (sel, labels) => isObj(sel) && Object.keys(sel).length > 0 && Object.entries(sel).every(([k, x]) => strOf(labels[k]) === strOf(x));
+
+  function ksContainers(ps, add, kind) {
+    const list = [].concat(isArr(ps.containers) ? ps.containers.map((c) => [c, false]) : [], isArr(ps.initContainers) ? ps.initContainers.map((c) => [c, true]) : []);
+    const podSc = isObj(ps.securityContext) ? ps.securityContext : {};
+    const vols = new Set(isArr(ps.volumes) ? ps.volumes.filter(isObj).map((x) => strOf(x.name)) : []);
+    if (!isArr(ps.containers) || !ps.containers.length) { add('error', 'Has containers', 'The pod has no "containers:" list.', lineOf(ps)); return; }
+    for (const [c, init] of list) {
+      if (!isObj(c)) continue;
+      const nm = strOf(c.name) || '(unnamed)';
+      const ln = lineOf(c);
+      if (!c.name) add('error', 'Container has a name', 'A container has no "name:".', ln);
+      const img = strOf(c.image);
+      if (!img) add('error', `Image is set (${nm})`, `Container "${nm}" has no image.`, ln);
+      else if (/@sha256:[0-9a-f]{8,}/.test(img)) add('pass', `Image is pinned (${nm})`, 'Fixed by digest.', keyLine(c, 'image'));
+      else {
+        const tag = /^[^@]*?(?::([^:/@]+))?$/.exec(img.replace(/^[^/]*:\d+\//, '')) || [];
+        if (!tag[1]) add('error', `Image is pinned (${nm})`, `"${img}" has no tag, so it means :latest. Name a version, such as ${img}:1.0.`, keyLine(c, 'image'));
+        else if (tag[1] === 'latest') add('error', `Image is pinned (${nm})`, `"${img}" uses :latest. A new pod may get a different image from the old ones. Use a fixed version.`, keyLine(c, 'image'));
+        else add('pass', `Image is pinned (${nm})`, `Uses the fixed tag :${tag[1]}.`, keyLine(c, 'image'));
+      }
+      // resources
+      const r = isObj(c.resources) ? c.resources : {};
+      const rq = isObj(r.requests) ? r.requests : {};
+      const lm = isObj(r.limits) ? r.limits : {};
+      if (!init) {
+        if (!Object.keys(rq).length) add('warn', `Requests are set (${nm})`, 'No resource requests. The scheduler cannot place the pod well, and autoscaling by percent will not work.', keyLine(c, 'resources') || ln);
+        else add('pass', `Requests are set (${nm})`, 'Reserves CPU and memory.', keyLine(c, 'resources'));
+        if (!Object.keys(lm).length) add('warn', `Limits are set (${nm})`, 'No limits. One runaway container can use all the memory of the node.', keyLine(c, 'resources') || ln);
+        else add('pass', `Limits are set (${nm})`, 'Caps CPU and memory.', keyLine(c, 'resources'));
+      }
+      for (const [res, conv] of [['cpu', ksCpu], ['memory', ksMem]]) {
+        if (rq[res] === undefined && lm[res] === undefined) continue;
+        const a = rq[res] !== undefined ? conv(rq[res]) : 0;
+        const b = lm[res] !== undefined ? conv(lm[res]) : Infinity;
+        if ((rq[res] !== undefined && a === null) || (lm[res] !== undefined && b === null)) add('error', `${res} amounts are valid (${nm})`, `A ${res} amount cannot be read. Use forms such as 100m, 0.5, 128Mi or 1Gi.`, keyLine(c, 'resources'));
+        else if (a > b) add('error', `${res} limit is not below request (${nm})`, `The ${res} request (${rq[res]}) is bigger than the limit (${lm[res]}). Kubernetes refuses this.`, keyLine(c, 'resources'));
+      }
+      // security
+      const sc = isObj(c.securityContext) ? c.securityContext : {};
+      const eff = (k) => (sc[k] !== undefined ? sc[k] : podSc[k]);
+      if (sc.privileged === true) add('error', `Not privileged (${nm})`, 'privileged: true gives this container nearly full control of the node.', keyLine(sc, 'privileged'));
+      if (!init) {
+        if (eff('runAsNonRoot') !== true && !(Number(eff('runAsUser')) > 0)) add('warn', `Runs as non-root (${nm})`, 'Nothing stops this container running as root. Set securityContext.runAsNonRoot: true and runAsUser to a number such as 10001.', keyLine(c, 'securityContext') || ln);
+        else add('pass', `Runs as non-root (${nm})`, 'The container may not run as root.', keyLine(c, 'securityContext') || keyLine(ps, 'securityContext'));
+        if (eff('runAsNonRoot') === true && eff('runAsUser') === undefined) add('info', `Numeric user (${nm})`, 'runAsNonRoot is set but runAsUser is not. If the image says USER with a name (such as "node"), the pod fails with CreateContainerConfigError. Add runAsUser with a number.', keyLine(sc, 'runAsNonRoot') || keyLine(podSc, 'runAsNonRoot'));
+        if (sc.allowPrivilegeEscalation !== false) add('warn', `No privilege escalation (${nm})`, 'Add allowPrivilegeEscalation: false, so a program cannot gain more rights than it started with.', keyLine(c, 'securityContext') || ln);
+        if (kind !== 'Job' && kind !== 'CronJob') {
+          if (!c.readinessProbe) add('warn', `Readiness probe (${nm})`, 'No readinessProbe, so traffic arrives as soon as the container starts, even before the app is ready.', ln);
+          else add('pass', `Readiness probe (${nm})`, 'Traffic waits until the check passes.', keyLine(c, 'readinessProbe'));
+        }
+      }
+      // probe ports
+      const ports = isArr(c.ports) ? c.ports.filter(isObj) : [];
+      for (const pk of ['readinessProbe', 'livenessProbe', 'startupProbe']) {
+        const pr = c[pk];
+        if (!isObj(pr)) continue;
+        const target = pr.httpGet || pr.tcpSocket;
+        if (isObj(target) && typeof target.port === 'string' && !/^\d+$/.test(target.port) && !ports.some((p) => strOf(p.name) === target.port)) add('error', `Probe port exists (${nm})`, `${pk} uses the port name "${target.port}", but no container port has that name.`, keyLine(pr, pk) || keyLine(c, pk));
+      }
+      // env
+      for (const e of isArr(c.env) ? c.env : []) {
+        if (!isObj(e) || e.valueFrom !== undefined) continue;
+        if (SECRET_NAME.test(strOf(e.name)) && strOf(e.value) && !PLACEHOLDER.test(strOf(e.value))) add('error', `No secret in plain text (${nm})`, `${strOf(e.name)} has its value written in the file. Anyone who reads the file or Git reads the secret. Use a Secret and secretKeyRef or envFrom.`, lineOf(e));
+      }
+      // mounts
+      for (const m of isArr(c.volumeMounts) ? c.volumeMounts : []) {
+        if (isObj(m) && !vols.has(strOf(m.name))) add('error', `Mounted volume exists (${nm})`, `volumeMounts uses "${strOf(m.name)}", which is not listed under volumes.`, lineOf(m));
+      }
+    }
+    for (const k of ['hostNetwork', 'hostPID', 'hostIPC']) if (ps[k] === true) add('warn', `${k} is off`, `${k}: true lets the pod see the node's own network or processes.`, keyLine(ps, k));
+    for (const v of isArr(ps.volumes) ? ps.volumes : []) if (isObj(v) && isObj(v.hostPath)) add('warn', 'No hostPath volume', `Volume "${strOf(v.name)}" mounts a folder of the node. It breaks when the pod moves, and it can expose the node.`, lineOf(v));
+  }
+
+  function checkKube(file, all, out) {
+    const text = textOf(file);
+    const F = file.path;
+    const results = [];
+    const mine = all.filter((x) => x.file === F);
+    const docs = acDocs(text);
+    if (!mine.length) {
+      for (const doc of docs) {
+        const { errors } = parseYaml(doc.lines.join('\n'));
+        for (const e of errors) out.push({ file: F, level: 'error', name: 'YAML syntax', detail: e.msg, line: e.line + doc.start });
+      }
+      if (!out.some((c) => c.file === F && c.level === 'error')) out.push({ file: F, level: 'error', name: 'Has apiVersion and kind', detail: 'Every Kubernetes object starts with "apiVersion:" and "kind:".' });
+      return results;
+    }
+    for (const doc of docs) {
+      const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln + doc.start } : {}) });
+      const { value: v, errors } = parseYaml(doc.lines.join('\n'));
+      for (const e of errors) add('error', 'YAML syntax', e.msg, e.line);
+      if (errors.length || !isObj(v)) { if (!errors.length) add('error', 'YAML syntax', 'This part of the file is not a YAML mapping.'); continue; }
+      add('pass', 'YAML syntax', 'This part reads as valid YAML.');
+      const kind = strOf(v.kind);
+      const av = strOf(v.apiVersion);
+      if (!kind || !av) { add('error', 'Has apiVersion and kind', 'Every object needs both "apiVersion:" and "kind:".', lineOf(v)); continue; }
+      if (KS_REMOVED.has(av)) add('error', 'apiVersion still exists', `${av} was removed from Kubernetes. ${KS_APIS[kind] ? `Use ${KS_APIS[kind]} for a ${kind}.` : 'Look up the current version.'}`, keyLine(v, 'apiVersion'));
+      else if (KS_APIS[kind] && KS_APIS[kind] !== av) {
+        if (kind === 'HorizontalPodAutoscaler' && av === 'autoscaling/v1') add('info', 'apiVersion is current', 'autoscaling/v1 works but only scales on CPU. autoscaling/v2 is the current version.', keyLine(v, 'apiVersion'));
+        else add('error', 'apiVersion matches kind', `A ${kind} uses apiVersion ${KS_APIS[kind]}, not ${av}.`, keyLine(v, 'apiVersion'));
+      } else if (KS_APIS[kind]) add('pass', 'apiVersion matches kind', `${av} is right for a ${kind}.`, keyLine(v, 'apiVersion'));
+      else add('info', 'Kind is known', `Stanza has no special checks for "${kind}", so only the general ones ran.`, keyLine(v, 'kind'));
+      const md = isObj(v.metadata) ? v.metadata : null;
+      const name = md ? strOf(md.name) : '';
+      if (!md || (!name && !md.generateName)) add('error', 'Has a name', 'metadata.name is missing.', keyLine(v, 'metadata') || lineOf(v));
+      else if (name) {
+        const max = ['Service', 'Namespace'].includes(kind) ? 63 : 253;
+        if (!KS_NAME.test(name) || name.length > max || (['Service', 'Namespace'].includes(kind) && name.includes('.'))) add('error', 'Name is valid', `"${name}" is not an allowed name. Use lowercase letters, digits and - (up to ${max} characters), starting and ending with a letter or digit.`, keyLine(md, 'name'));
+        else add('pass', 'Name is valid', `"${name}" is a good name.`, keyLine(md, 'name'));
+      }
+      const spec = isObj(v.spec) ? v.spec : {};
+      if (KS_WORKLOADS.has(kind)) {
+        const pr = ksPodSpec(v);
+        if (!pr) { add('error', 'Has a pod template', `A ${kind} needs "template:" under spec${kind === 'CronJob' ? '.jobTemplate.spec' : ''}.`, keyLine(v, 'spec') || lineOf(v)); continue; }
+        if (['Deployment', 'StatefulSet', 'DaemonSet'].includes(kind)) {
+          const sel = spec.selector && spec.selector.matchLabels;
+          if (!isObj(sel) || !Object.keys(sel).length) add('error', 'Selector is set', 'spec.selector.matchLabels is missing. It says which pods belong to this object.', keyLine(spec, 'selector') || keyLine(v, 'spec'));
+          else if (!ksLabelsFit(sel, pr.labels)) add('error', 'Selector matches pod labels', 'The selector does not match the labels under template.metadata.labels. Kubernetes refuses this file: every selector label must also be a template label.', keyLine(spec, 'selector'));
+          else add('pass', 'Selector matches pod labels', 'The selector and the pod labels agree.', keyLine(spec, 'selector'));
+          if (kind === 'Deployment') {
+            if (spec.replicas === undefined) add('info', 'Replica count', 'No replicas set, so there is 1 pod. Use 2 or more so an update or a crash does not cause downtime.', keyLine(v, 'spec'));
+            else if (Number(spec.replicas) < 2) add('info', 'Replica count', 'Only 1 replica: during an update or a node failure the app is briefly down.', keyLine(spec, 'replicas'));
+            else add('pass', 'Replica count', `${spec.replicas} copies run.`, keyLine(spec, 'replicas'));
+          }
+        }
+        if (kind === 'CronJob') {
+          const sc = strOf(spec.schedule);
+          if (!sc) add('error', 'Has a schedule', 'spec.schedule is missing.', keyLine(v, 'spec'));
+          else if (!/^@(yearly|annually|monthly|weekly|daily|midnight|hourly)$/.test(sc) && sc.trim().split(/\s+/).length !== 5) add('error', 'Schedule has 5 fields', `"${sc}" needs 5 fields: minute hour day month weekday.`, keyLine(spec, 'schedule'));
+          else add('pass', 'Schedule has 5 fields', `Runs on "${sc}".`, keyLine(spec, 'schedule'));
+          if (spec.concurrencyPolicy !== undefined && !['Allow', 'Forbid', 'Replace'].includes(strOf(spec.concurrencyPolicy))) add('error', 'concurrencyPolicy is valid', 'Use Allow, Forbid or Replace.', keyLine(spec, 'concurrencyPolicy'));
+          else if (spec.concurrencyPolicy === undefined) add('info', 'concurrencyPolicy', 'Not set, so a new run starts even if the last one is still going. Forbid is the safer choice for most jobs.', keyLine(v, 'spec'));
+        }
+        if (kind === 'CronJob' || kind === 'Job') {
+          if (strOf(pr.ps.restartPolicy) === 'Always' || pr.ps.restartPolicy === undefined) add('error', 'restartPolicy is OnFailure or Never', 'A job pod must set restartPolicy to OnFailure or Never. The default, Always, is refused.', keyLine(pr.ps, 'restartPolicy') || lineOf(pr.ps));
+          else add('pass', 'restartPolicy is OnFailure or Never', `Uses ${pr.ps.restartPolicy}.`, keyLine(pr.ps, 'restartPolicy'));
+        }
+        ksContainers(pr.ps, add, kind);
+      } else if (kind === 'Service') {
+        const t = strOf(spec.type) || 'ClusterIP';
+        if (!['ClusterIP', 'NodePort', 'LoadBalancer', 'ExternalName'].includes(t)) add('error', 'Service type is valid', `"${t}" is not a Service type. Use ClusterIP, NodePort or LoadBalancer.`, keyLine(spec, 'type'));
+        if (t === 'LoadBalancer') add('info', 'LoadBalancer', 'On a cloud this creates a real load balancer, which usually costs money. Use one Ingress for many apps.', keyLine(spec, 'type'));
+        if (t !== 'ExternalName') {
+          if (!isObj(spec.selector) || !Object.keys(spec.selector).length) add('warn', 'Selector is set', 'No selector, so this Service has no pods unless you create endpoints by hand.', keyLine(v, 'spec'));
+          else {
+            const ws = all.filter((x) => KS_WORKLOADS.has(strOf(x.v.kind)) && (strOf(x.v.metadata && x.v.metadata.namespace) || 'default') === (strOf(md && md.namespace) || 'default'));
+            if (!ws.length) add('info', 'Selector finds pods', 'No workload is in the files you checked, so Stanza cannot tell if the selector matches. Check with: kubectl get endpoints ' + (name || 'NAME'), keyLine(spec, 'selector'));
+            else if (!ws.some((x) => { const p = ksPodSpec(x.v); return p && ksLabelsFit(spec.selector, p.labels); })) add('error', 'Selector finds pods', 'No workload has pod labels that match this selector. The Service would have no pods behind it.', keyLine(spec, 'selector'));
+            else add('pass', 'Selector finds pods', 'A workload in your files has matching labels.', keyLine(spec, 'selector'));
+          }
+        }
+        for (const p of isArr(spec.ports) ? spec.ports : []) {
+          if (!isObj(p)) continue;
+          const pn = Number(p.port);
+          if (!Number.isInteger(pn) || pn < 1 || pn > 65535) add('error', 'Port is valid', `Port "${strOf(p.port)}" is not between 1 and 65535.`, lineOf(p));
+          if (p.nodePort !== undefined && (t === 'ClusterIP' || Number(p.nodePort) < 30000 || Number(p.nodePort) > 32767)) add('error', 'nodePort is valid', t === 'ClusterIP' ? 'nodePort only works with type NodePort or LoadBalancer.' : `nodePort ${p.nodePort} is outside 30000-32767.`, keyLine(p, 'nodePort'));
+        }
+      } else if (kind === 'Ingress') {
+        if (md && isObj(md.annotations) && md.annotations['kubernetes.io/ingress.class'] !== undefined) add('warn', 'ingressClassName', 'The annotation kubernetes.io/ingress.class is deprecated. Use spec.ingressClassName.', keyLine(md, 'annotations'));
+        else if (!spec.ingressClassName) add('info', 'ingressClassName', 'No ingressClassName. The cluster default controller is used, if one is set.', keyLine(v, 'spec'));
+        const rules = isArr(spec.rules) ? spec.rules : [];
+        if (!rules.length && !spec.defaultBackend) add('error', 'Has rules', 'No "rules:". Nothing would be routed.', keyLine(v, 'spec'));
+        const svcs = all.filter((x) => strOf(x.v.kind) === 'Service' && (strOf(x.v.metadata && x.v.metadata.namespace) || 'default') === (strOf(md && md.namespace) || 'default'));
+        for (const rule of rules) {
+          if (!isObj(rule)) continue;
+          if (rule.host && !/^(\*\.)?[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(strOf(rule.host))) add('error', 'Host is valid', `"${strOf(rule.host)}" is not a valid host name.`, keyLine(rule, 'host'));
+          for (const p of isArr(rule.http && rule.http.paths) ? rule.http.paths : []) {
+            if (!isObj(p)) continue;
+            if (!p.pathType) add('error', 'pathType is set', 'Every path needs pathType: Prefix, Exact or ImplementationSpecific.', lineOf(p));
+            else if (!['Prefix', 'Exact', 'ImplementationSpecific'].includes(strOf(p.pathType))) add('error', 'pathType is valid', `"${strOf(p.pathType)}" is not Prefix, Exact or ImplementationSpecific.`, keyLine(p, 'pathType'));
+            if (p.path !== undefined && !strOf(p.path).startsWith('/')) add('error', 'Path starts with /', `Path "${strOf(p.path)}" must start with /.`, keyLine(p, 'path'));
+            const be = isObj(p.backend) && isObj(p.backend.service) ? p.backend.service : null;
+            if (!be) { add('error', 'Backend is a service', 'Each path needs backend.service with a name and a port.', lineOf(p)); continue; }
+            const target = svcs.find((x) => strOf(x.v.metadata && x.v.metadata.name) === strOf(be.name));
+            if (!svcs.length) add('info', 'Backend Service exists', `Service "${strOf(be.name)}" is not in the files you checked. It must exist in the same namespace.`, lineOf(p));
+            else if (!target) add('error', 'Backend Service exists', `No Service named "${strOf(be.name)}" in the files. The Ingress would answer 503.`, lineOf(be) || lineOf(p));
+            else {
+              const pn = be.port && (be.port.number !== undefined ? Number(be.port.number) : null);
+              const sp = isArr(target.v.spec && target.v.spec.ports) ? target.v.spec.ports : [];
+              if (pn !== null && !sp.some((x) => isObj(x) && Number(x.port) === pn)) add('error', 'Backend port exists', `Service "${strOf(be.name)}" has no port ${pn}.`, lineOf(be) || lineOf(p));
+              else add('pass', 'Backend Service exists', `"${strOf(be.name)}" is in your files.`, lineOf(p));
+            }
+          }
+        }
+        for (const t of isArr(spec.tls) ? spec.tls : []) if (isObj(t) && !t.secretName) add('warn', 'TLS has a secret', 'A tls entry without secretName uses the controller default certificate.', lineOf(t));
+      } else if (kind === 'HorizontalPodAutoscaler') {
+        const mn = spec.minReplicas === undefined ? 1 : Number(spec.minReplicas);
+        const mx = Number(spec.maxReplicas);
+        if (!Number.isInteger(mx)) add('error', 'maxReplicas is set', 'spec.maxReplicas is required.', keyLine(v, 'spec'));
+        else if (mn > mx) add('error', 'min is not above max', `minReplicas (${mn}) is bigger than maxReplicas (${mx}).`, keyLine(spec, 'minReplicas'));
+        else add('pass', 'min is not above max', `Scales between ${mn} and ${mx}.`, keyLine(spec, 'maxReplicas'));
+        const ref = isObj(spec.scaleTargetRef) ? spec.scaleTargetRef : null;
+        if (!ref) add('error', 'Has a target', 'spec.scaleTargetRef is missing.', keyLine(v, 'spec'));
+        else {
+          const tg = all.find((x) => strOf(x.v.kind) === strOf(ref.kind) && strOf(x.v.metadata && x.v.metadata.name) === strOf(ref.name));
+          if (!tg) add('info', 'Target exists', `${strOf(ref.kind)} "${strOf(ref.name)}" is not in the files you checked.`, lineOf(ref));
+          else {
+            add('pass', 'Target exists', `${strOf(ref.kind)} "${strOf(ref.name)}" is in your files.`, lineOf(ref));
+            const p = ksPodSpec(tg.v);
+            const useCpu = JSON.stringify(spec.metrics || []).includes('"cpu"');
+            if (p && useCpu && !(isArr(p.ps.containers) && p.ps.containers.every((c) => isObj(c) && isObj(c.resources) && isObj(c.resources.requests) && c.resources.requests.cpu !== undefined))) add('error', 'Target has CPU requests', 'The autoscaler measures CPU as a percent of the request. A container without a CPU request gives "unknown", and nothing scales.', keyLine(spec, 'metrics') || keyLine(v, 'spec'));
+          }
+        }
+      } else if (kind === 'Secret') {
+        if (isObj(v.data) || isObj(v.stringData)) add('warn', 'No secret values in a file', 'This file holds secret values. base64 is not encryption. Do not commit it. Create the Secret from a prompt instead (Stanza’s create-secret.sh does).', keyLine(v, 'data') || keyLine(v, 'stringData'));
+        else add('pass', 'No secret values in a file', 'No values are written in this file.');
+      } else if (kind === 'ConfigMap') {
+        for (const k of Object.keys(isObj(v.data) ? v.data : {})) if (SECRET_NAME.test(k) && !PLACEHOLDER.test(strOf(v.data[k]))) add('error', 'No secrets in a ConfigMap', `"${k}" looks like a secret, and a ConfigMap is not protected. Use a Secret.`, keyLine(v.data, k));
+      } else if (kind === 'Namespace') {
+        add('pass', 'Namespace', `Creates the namespace "${name}".`, keyLine(v, 'metadata'));
+      }
+      results.push({ kind, v, name });
+    }
+    return results;
+  }
+
+  function dryKube(r, all) {
+    const { kind, v, name } = r;
+    const spec = isObj(v.spec) ? v.spec : {};
+    const L = [];
+    const ns = strOf(v.metadata && v.metadata.namespace) || 'default';
+    if (KS_WORKLOADS.has(kind)) {
+      const pr = ksPodSpec(v);
+      const cs = pr && isArr(pr.ps.containers) ? pr.ps.containers.filter(isObj) : [];
+      const n = kind === 'Deployment' || kind === 'StatefulSet' ? (spec.replicas === undefined ? 1 : Number(spec.replicas)) : 1;
+      if (kind === 'Deployment') {
+        L.push(line(`$ kubectl apply -f ${name || 'file'}.yaml`, 'cmd'));
+        L.push(line(`deployment.apps/${name} created`, 'ok'));
+        L.push(line(`# A ReplicaSet is made for you. It starts ${n} pod${n === 1 ? '' : 's'} named ${name}-<hash>-<id>.`, 'why'));
+        const cpu = cs.reduce((s, c) => s + (ksCpu(c.resources && c.resources.requests && c.resources.requests.cpu) || 0), 0);
+        const mem = cs.reduce((s, c) => s + (ksMem(c.resources && c.resources.requests && c.resources.requests.memory) || 0), 0);
+        L.push(line(`Scheduler: each pod needs ${cpu ? cpu + 'm CPU' : 'no CPU reserved'} and ${mem ? Math.round(mem / 1048576) + 'Mi memory' : 'no memory reserved'}; it picks a node that has that free.`, 'out'));
+        for (const c of cs) {
+          L.push(line(`Container ${strOf(c.name)}: pulls ${strOf(c.image)}, then starts.`, 'out'));
+          if (c.readinessProbe) L.push(line(`  readiness: ${c.readinessProbe.httpGet ? 'GET ' + strOf(c.readinessProbe.httpGet.path) : 'tcp/exec check'} - the pod gets traffic only after it passes.`, 'out'));
+          if (c.livenessProbe) L.push(line('  liveness: if this keeps failing, the container is restarted.', 'out'));
+        }
+        const st = isObj(spec.strategy && spec.strategy.rollingUpdate) ? spec.strategy.rollingUpdate : null;
+        if (st) L.push(line(`On an update: at most ${strOf(st.maxUnavailable)} pod(s) down and ${strOf(st.maxSurge)} extra at a time.`, 'why'));
+        else L.push(line('On an update: the default rolling update keeps 75% of the pods up and may add 25% extra.', 'why'));
+        L.push(line(`$ kubectl rollout status deployment/${name} -n ${ns}`, 'cmd'));
+        L.push(line(`deployment "${name}" successfully rolled out`, 'ok'));
+      } else if (kind === 'CronJob') {
+        L.push(line(`$ kubectl apply -f ${name || 'file'}.yaml`, 'cmd'));
+        L.push(line(`cronjob.batch/${name} created`, 'ok'));
+        L.push(line(`# At "${strOf(spec.schedule)}" a Job is made, and it starts one pod running ${cs.map((c) => strOf(c.image)).join(', ')}.`, 'why'));
+        L.push(line(`Concurrency: ${strOf(spec.concurrencyPolicy) || 'Allow'}. ${strOf(spec.concurrencyPolicy) === 'Forbid' ? 'If the last run is still going, the new run is skipped.' : 'Runs may overlap.'}`, 'out'));
+        L.push(line(`$ kubectl create job --from=cronjob/${name} ${name}-test`, 'cmd'));
+        L.push(line('# Run it once now, to test, without waiting for the schedule.', 'why'));
+      } else {
+        L.push(line(`$ kubectl apply -f ${name || 'file'}.yaml`, 'cmd'));
+        L.push(line(`${kind.toLowerCase()}/${name} created`, 'ok'));
+      }
+      return L;
+    }
+    L.push(line(`$ kubectl apply -f ${name || 'file'}.yaml`, 'cmd'));
+    if (kind === 'Service') {
+      L.push(line(`service/${name} created`, 'ok'));
+      const t = strOf(spec.type) || 'ClusterIP';
+      L.push(line(`Gets a steady address. Type ${t}: ${t === 'ClusterIP' ? 'reachable only inside the cluster' : t === 'NodePort' ? 'also open on a port of every node' : 'also gets a load balancer from the cloud'}.`, 'out'));
+      L.push(line(`Inside the cluster: http://${name}.${ns}.svc.cluster.local`, 'out'));
+      for (const p of isArr(spec.ports) ? spec.ports : []) if (isObj(p)) L.push(line(`  port ${strOf(p.port)} → pod port ${strOf(p.targetPort === undefined ? p.port : p.targetPort)}`, 'out'));
+      L.push(line(`# Check it: kubectl get endpoints ${name} -n ${ns}. "<none>" means no ready pod matches.`, 'why'));
+    } else if (kind === 'Ingress') {
+      L.push(line(`ingress.networking.k8s.io/${name} created`, 'ok'));
+      for (const rule of isArr(spec.rules) ? spec.rules : []) for (const p of isArr(rule && rule.http && rule.http.paths) ? rule.http.paths : []) if (isObj(p) && isObj(p.backend && p.backend.service)) L.push(line(`${strOf(rule.host) || '*'}${strOf(p.path)}  →  Service ${strOf(p.backend.service.name)}:${strOf(p.backend.service.port && (p.backend.service.port.number || p.backend.service.port.name))}`, 'out'));
+      L.push(line('# The ingress controller reads these rules and routes web requests. Without a controller installed, nothing happens.', 'why'));
+    } else if (kind === 'HorizontalPodAutoscaler') {
+      L.push(line(`horizontalpodautoscaler.autoscaling/${name} created`, 'ok'));
+      L.push(line(`Watches ${strOf(spec.scaleTargetRef && spec.scaleTargetRef.kind)}/${strOf(spec.scaleTargetRef && spec.scaleTargetRef.name)}; keeps between ${spec.minReplicas === undefined ? 1 : strOf(spec.minReplicas)} and ${strOf(spec.maxReplicas)} pods.`, 'out'));
+      L.push(line('# About every 15 seconds it compares real use with the target, then adds or removes pods. It needs metrics-server.', 'why'));
+    } else if (kind === 'ConfigMap' || kind === 'Secret' || kind === 'Namespace') {
+      L.push(line(`${kind.toLowerCase()}/${name} created`, 'ok'));
+      if (kind === 'ConfigMap') L.push(line('# Pods read it when they start. After a change, run kubectl rollout restart on the workloads that use it.', 'why'));
+      if (kind === 'Namespace') L.push(line('# A separate area of the cluster. Put -n ' + name + ' on later commands.', 'why'));
+    } else L.push(line(`${kind.toLowerCase()}/${name} created`, 'ok'));
+    return L;
+  }
+
+  /* ---------------------------------------------------------------- *
    *  Entry point
    * ---------------------------------------------------------------- */
 
@@ -2471,6 +2812,7 @@ const Tester = (() => {
     const inv = inventoryOf(files);
     let tf = null;
     let tfDone = false;
+    let ksAll = null;
 
     const roleTasks = (name) => {
       const f = files.find((x) => new RegExp(`roles/${name}/tasks/main\\.ya?ml$`).test(x.path));
@@ -2503,6 +2845,9 @@ const Tester = (() => {
           if (d) runs.push({ title: 'What Dependabot would do', note: 'Simulated: describes what Dependabot would watch.', lines: dryDependabot(d) });
         } else if (/\.ya?ml$/.test(p) && /^apiVersion:\s*argoproj\.io\//m.test(textOf(f))) {
           for (const r of checkArgo(f, checks)) runs.push({ title: `What Argo CD would do: ${r.kind} ${strOf(r.v.metadata && r.v.metadata.name)}`.trim(), note: 'Simulated: describes what Argo CD would do with this file. Nothing contacts a cluster.', lines: dryArgo(r) });
+        } else if (/\.ya?ml$/.test(p) && ksIsManifest(textOf(f))) {
+          if (!ksAll) ksAll = ksCollect(files);
+          for (const r of checkKube(f, ksAll, checks)) runs.push({ title: `What Kubernetes would do: ${r.kind} ${r.name}`.trim(), note: 'Simulated: describes what the cluster would do with this file. Nothing contacts a cluster.', lines: dryKube(r, ksAll) });
         } else if (b === 'Jenkinsfile') {
           const info = checkJenkinsfile(f, checks);
           if (info && info.pipe) runs.push({ title: 'What Jenkins would do', note: 'Simulated: Stanza walks through your stages the way Jenkins would. Your own commands are not run.', lines: dryJenkins(info) });

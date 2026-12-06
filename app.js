@@ -51,6 +51,13 @@
     compose: ['M12 3 3 7.5l9 4.5 9-4.5z', 'M3 12l9 4.5 9-4.5', 'M3 16.5 12 21l9-4.5'],
     composefile: ['M12 3 3 7.5l9 4.5 9-4.5z', 'M3 12l9 4.5 9-4.5', 'M3 16.5 12 21l9-4.5'],
     instructions: ['M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 13h7', 'M9 17h5'],
+    deployment: ['M12 3 3 7.5l9 4.5 9-4.5z', 'M3 12l9 4.5 9-4.5', 'M3 16.5 12 21l9-4.5'],
+    service: ['M12 12h.01', 'M5 5l4.5 4.5', 'M19 5l-4.5 4.5', 'M5 19l4.5-4.5', 'M19 19l-4.5-4.5', 'M12 3v5', 'M12 16v5'],
+    ingress: ['M3 12h10', 'M10 8l4 4-4 4', 'M17 5h4v14h-4'],
+    config: ['M4 6h10', 'M18 6h2', 'M4 12h4', 'M12 12h8', 'M4 18h12', 'M20 18h0', 'M14 4v4', 'M8 10v4', 'M16 16v4'],
+    hpa: ['M4 20h16', 'M6 16l4-4 3 3 5-7', 'M15 8h3v3'],
+    namespace: ['M4 4h16v16H4z', 'M4 12h16', 'M12 4v16'],
+    cronjob: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5l3 2'],
     actions: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 16.5h7', 'M16.5 13v7'],
     inventory: [
       'M4.5 4h15A1.5 1.5 0 0 1 21 5.5v3a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 8.5v-3A1.5 1.5 0 0 1 4.5 4z',
@@ -559,6 +566,66 @@
       copy: 'Copy message',
       words: DK_ERROR_WORDS,
       wordsTitle: 'New to reading Docker errors? Words you will see',
+    },
+    'kubernetes/concepts': {
+      groups: KS_CONCEPT_GROUPS,
+      title: 'Kubernetes concepts, explained',
+      lede: 'Kubernetes keeps your containers running the way you described. These are the ideas behind every manifest. Press the ? to see what each one means.',
+      find: 'Find an idea, such as pod, label or probe',
+      noun: 'ideas',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: KS_CONCEPT_WORDS,
+      wordsTitle: 'New to Kubernetes? Words you will see',
+    },
+    'kubernetes/commands': {
+      groups: KS_COMMAND_GROUPS,
+      title: 'kubectl commands, explained',
+      lede: 'kubectl is how you talk to a cluster. Press the ? to see what each command does and what every part means.',
+      find: 'Find a command, such as get, logs or rollout',
+      noun: 'commands',
+      piece: 'The command, piece by piece',
+      col: 'Part',
+      copy: 'Copy command',
+      words: KS_COMMAND_WORDS,
+      wordsTitle: 'New to kubectl? Words you will see',
+    },
+    'kubernetes/fields': {
+      groups: KS_FIELD_GROUPS,
+      title: 'Manifest fields, explained',
+      lede: 'The fields you will meet in Kubernetes YAML. Press the ? to see what each one does and where it goes.',
+      find: 'Find a field, such as selector, probe or securityContext',
+      noun: 'fields',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: KS_FIELD_WORDS,
+      wordsTitle: 'New to manifests? Words you will see',
+    },
+    'kubernetes/statuses': {
+      groups: KS_STATUS_GROUPS,
+      title: 'Kubernetes statuses, in plain English',
+      lede: 'What the STATUS and READY columns of kubectl get really mean, and what to do about each.',
+      find: 'Find a status, such as Pending, CrashLoopBackOff or OOMKilled',
+      noun: 'statuses',
+      piece: 'The output, piece by piece',
+      col: 'Part',
+      copy: 'Copy output',
+      words: KS_STATUS_WORDS,
+      wordsTitle: 'New to reading statuses? Words you will see',
+    },
+    'kubernetes/errors': {
+      groups: KS_ERROR_GROUPS,
+      title: 'Kubernetes errors, in plain English',
+      lede: 'Match the message with an entry here. Each one says what it means and how to fix it.',
+      find: 'Find an error, such as forbidden, 404 or immutable',
+      noun: 'errors',
+      piece: 'The message, piece by piece',
+      col: 'Part',
+      copy: 'Copy message',
+      words: KS_ERROR_WORDS,
+      wordsTitle: 'New to reading Kubernetes errors? Words you will see',
     },
     'jenkins/concepts': {
       groups: JK_CONCEPT_GROUPS,
@@ -1520,6 +1587,7 @@
     ['workflow', 'GitHub Actions workflow (.yml)', '.github/workflows/ci.yml'],
     ['dependabot', 'Dependabot (dependabot.yml)', '.github/dependabot.yml'],
     ['argocd', 'Argo CD (Application, ApplicationSet, Project)', 'application.yaml'],
+    ['k8s', 'Kubernetes manifest (deployment.yaml and others)', 'manifest.yaml'],
     ['playbook', 'Ansible playbook (.yml)', 'site.yml'],
     ['tasks', 'Ansible role tasks (.yml)', 'roles/app/tasks/main.yml'],
     ['inventory', 'Ansible inventory (.ini)', 'inventory.ini'],
@@ -1557,6 +1625,7 @@
     if (/^\s*pipeline\s*\{/m.test(t) || /^\s*@Library/m.test(t)) return 'jenkinsfile';
     if (/^\s*def\s+call\s*\(/m.test(t)) return 'groovy';
     if (/^apiVersion:\s*argoproj\.io\//m.test(t)) return 'argocd';
+    if (/^apiVersion:\s*\S/m.test(t) && /^kind:\s*\S/m.test(t)) return 'k8s';
     if (/^\s*(resource|provider|variable|output|data|module|terraform|locals)\b[^\n]*\{\s*$/m.test(t)) return 'terraform';
     const first = t.split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) || '';
     if (/^FROM\s/i.test(first)) return 'dockerfile';
@@ -1654,7 +1723,7 @@
       }
       const spec = CHECK_KINDS.find((k) => k[0] === picked);
       const fileName = file.files[0] ? file.files[0].name : '';
-      const path = kind.value === 'auto' && fileName && picked !== 'tasks' && picked !== 'groovy' && picked !== 'workflow' && picked !== 'dependabot' && picked !== 'dockerfile' && picked !== 'dockerignore' && picked !== 'nginx' && picked !== 'argocd' ? fileName : spec[2];
+      const path = kind.value === 'auto' && fileName && picked !== 'tasks' && picked !== 'groovy' && picked !== 'workflow' && picked !== 'dependabot' && picked !== 'dockerfile' && picked !== 'dockerignore' && picked !== 'nginx' && picked !== 'argocd' && picked !== 'k8s' ? fileName : spec[2];
       const files = [{ path, lines: text.replace(/\n$/, '').split('\n').map((t) => ({ t })) }];
       let res;
       try {

@@ -1707,6 +1707,9 @@ const ARGOCD_TOOLS_LIST = ARGOCD_ORDER.map((id) => ARGOCD_TOOLS_ALL.find((x) => 
 const DOCKER_TOOLS_ALL = typeof DOCKER_TOOLS !== 'undefined' ? DOCKER_TOOLS : require('./docker.js').DOCKER_TOOLS;
 const DOCKER_ORDER = ['python', 'django', 'node', 'static', 'frontend', 'go', 'java', 'compose'];
 const DOCKER_TOOLS_LIST = DOCKER_ORDER.map((id) => DOCKER_TOOLS_ALL.find((x) => x.id === id));
+const KUBERNETES_TOOLS_ALL = typeof KUBERNETES_TOOLS !== 'undefined' ? KUBERNETES_TOOLS : require('./kubernetes.js').KUBERNETES_TOOLS;
+const KUBERNETES_ORDER = ['deployment', 'service', 'ingress', 'config', 'hpa', 'namespace', 'cronjob'];
+const KUBERNETES_TOOLS_LIST = KUBERNETES_ORDER.map((id) => KUBERNETES_TOOLS_ALL.find((x) => x.id === id));
 const TERRAFORM_TOOLS_LIST = typeof TERRAFORM_TOOLS !== 'undefined' ? TERRAFORM_TOOLS : require('./terraform.js').TERRAFORM_TOOLS;
 
 const SUITES = [
@@ -1782,6 +1785,19 @@ const SUITES = [
       { id: 'instructions', label: 'Dockerfile' },
       { id: 'commands', label: 'Commands' },
       { id: 'composefile', label: 'Compose file' },
+      { id: 'errors', label: 'Errors' },
+    ],
+  },
+  {
+    id: 'kubernetes',
+    label: 'Kubernetes',
+    icon: 'brand/tools/kubernetes.svg',
+    tools: KUBERNETES_TOOLS_LIST,
+    references: [
+      { id: 'concepts', label: 'Concepts' },
+      { id: 'commands', label: 'kubectl' },
+      { id: 'fields', label: 'Manifest fields' },
+      { id: 'statuses', label: 'Statuses' },
       { id: 'errors', label: 'Errors' },
     ],
   },

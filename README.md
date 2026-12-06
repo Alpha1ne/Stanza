@@ -18,7 +18,8 @@ Stanza is a no-backend web app that writes DevOps configuration files for you. P
 - Reference pages: pipeline concepts and steps.
 
 **Planned**
-- Docker: Dockerfile and Docker Compose.
+- Docker: Dockerfiles for Python, Django, Node.js, static sites, Go and Java, plus Compose.
+- Kubernetes: Deployment and Service, Service, Ingress, ConfigMap and Secret script, autoscaling, Namespace, CronJob. The checker reads manifests too.
 
 ## Running it
 
