@@ -2701,3 +2701,19 @@ details.optional[hidden] {
 .suite.check-link svg {
   flex: none;
 }
+
+/* ---- Explain my config ---- */
+.explained {
+  margin-top: 1.5rem;
+}
+
+.explained h3 {
+  margin: 0 0 0.4rem;
+}
+
+.explained .sheet {
+  margin-top: 0.75rem;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}

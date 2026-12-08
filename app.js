@@ -57,6 +57,17 @@
     config: ['M4 6h10', 'M18 6h2', 'M4 12h4', 'M12 12h8', 'M4 18h12', 'M20 18h0', 'M14 4v4', 'M8 10v4', 'M16 16v4'],
     hpa: ['M4 20h16', 'M6 16l4-4 3 3 5-7', 'M15 8h3v3'],
     namespace: ['M4 4h16v16H4z', 'M4 12h16', 'M12 4v16'],
+    chart: ['M12 3 4 7.5v9L12 21l8-4.5v-9z', 'M12 12 4 7.5', 'M12 12l8-4.5', 'M12 12v9'],
+    values: ['M4 7h16', 'M4 12h16', 'M4 17h16', 'M8 5v4', 'M15 10v4', 'M10 15v4'],
+    base: ['M3 19h18', 'M5 15h14', 'M8 11h8'],
+    overlay: ['M12 3 3 7.5l9 4.5 9-4.5z', 'M3 12l9 4.5 9-4.5'],
+    templates: ['M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 12c-1.5 0-1.5 2 0 2', 'M15 12c1.5 0 1.5 2 0 2'],
+    prometheus: ['M3 12h4l3-7 4 14 3-7h4'],
+    alerts: ['M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z', 'M10 21a2 2 0 0 0 4 0'],
+    alertmanager: ['M4 6h16v12H4z', 'm4 7 8 6 8-6'],
+    grafana: ['M4 20h16', 'M6 16v-4', 'M11 16V6', 'M16 16v-7'],
+    stack: ['M12 3 3 7.5l9 4.5 9-4.5z', 'M3 12l9 4.5 9-4.5', 'M3 16.5 12 21l9-4.5'],
+    promql: ['M8 4C6 4 5.5 5 5.5 7v2c0 1.2-.6 2.3-2 3 1.4.7 2 1.8 2 3v2c0 2 .5 3 2.5 3', 'M14 9l5 6', 'M19 9l-5 6'],
     cronjob: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5l3 2'],
     actions: ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 16.5h7', 'M16.5 13v7'],
     inventory: [
@@ -626,6 +637,150 @@
       copy: 'Copy message',
       words: KS_ERROR_WORDS,
       wordsTitle: 'New to reading Kubernetes errors? Words you will see',
+    },
+    'helm/concepts': {
+      groups: HM_CONCEPT_GROUPS,
+      title: 'Helm concepts, explained',
+      lede: 'Helm packages Kubernetes files so one chart installs many times. Press the ? to see what each idea means.',
+      find: 'Find an idea, such as release, values or rollback',
+      noun: 'ideas',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: HM_CONCEPT_WORDS,
+      wordsTitle: 'New to Helm? Words you will see',
+    },
+    'helm/commands': {
+      groups: HM_COMMAND_GROUPS,
+      title: 'Helm commands, explained',
+      lede: 'The helm command builds, installs and rolls back charts. Press the ? to see what each command does and what every part means.',
+      find: 'Find a command, such as install, template or rollback',
+      noun: 'commands',
+      piece: 'The command, piece by piece',
+      col: 'Part',
+      copy: 'Copy command',
+      words: HM_COMMAND_WORDS,
+      wordsTitle: 'New to the helm command? Words you will see',
+    },
+    'helm/templates': {
+      groups: HM_TEMPLATE_GROUPS,
+      title: 'Helm template syntax, explained',
+      lede: 'The {{ }} blanks in a chart. Press the ? to see what each one does, with an example.',
+      find: 'Find a function, such as if, range, toYaml or include',
+      noun: 'entries',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: HM_TEMPLATE_WORDS,
+      wordsTitle: 'New to Helm templates? Words you will see',
+    },
+    'helm/errors': {
+      groups: HM_ERROR_GROUPS,
+      title: 'Helm errors, in plain English',
+      lede: 'Match the message with an entry here. Each one says what it means and how to fix it.',
+      find: 'Find an error, such as nil pointer, timed out or immutable',
+      noun: 'errors',
+      piece: 'The message, piece by piece',
+      col: 'Part',
+      copy: 'Copy message',
+      words: HM_ERROR_WORDS,
+      wordsTitle: 'New to reading Helm errors? Words you will see',
+    },
+    'kustomize/concepts': {
+      groups: KM_CONCEPT_GROUPS,
+      title: 'Kustomize concepts, explained',
+      lede: 'Kustomize changes plain Kubernetes YAML without copying it. Press the ? to see what each idea means.',
+      find: 'Find an idea, such as base, overlay or patch',
+      noun: 'ideas',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: KM_CONCEPT_WORDS,
+      wordsTitle: 'New to Kustomize? Words you will see',
+    },
+    'kustomize/commands': {
+      groups: KM_COMMAND_GROUPS,
+      title: 'Kustomize commands, explained',
+      lede: 'Build, preview and apply a Kustomize folder. Press the ? to see what each command does and what every part means.',
+      find: 'Find a command, such as kustomize, diff or apply',
+      noun: 'commands',
+      piece: 'The command, piece by piece',
+      col: 'Part',
+      copy: 'Copy command',
+      words: KM_COMMAND_WORDS,
+      wordsTitle: 'New to Kustomize commands? Words you will see',
+    },
+    'kustomize/fields': {
+      groups: KM_FIELD_GROUPS,
+      title: 'kustomization.yaml fields, explained',
+      lede: 'The fields you will meet in a kustomization.yaml. Press the ? to see what each does.',
+      find: 'Find a field, such as images, patches or namePrefix',
+      noun: 'fields',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: KM_FIELD_WORDS,
+      wordsTitle: 'New to kustomization.yaml? Words you will see',
+    },
+    'kustomize/errors': {
+      groups: KM_ERROR_GROUPS,
+      title: 'Kustomize errors, in plain English',
+      lede: 'Match the message with an entry here. Each one says what it means and how to fix it.',
+      find: 'Find an error, such as accumulating, security or immutable',
+      noun: 'errors',
+      piece: 'The message, piece by piece',
+      col: 'Part',
+      copy: 'Copy message',
+      words: KM_ERROR_WORDS,
+      wordsTitle: 'New to reading Kustomize errors? Words you will see',
+    },
+    'monitoring/concepts': {
+      groups: MN_CONCEPT_GROUPS,
+      title: 'Monitoring concepts, explained',
+      lede: 'How Prometheus, Alertmanager and Grafana fit together. Press the ? to see what each idea means.',
+      find: 'Find an idea, such as metric, scrape or alert',
+      noun: 'ideas',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: MN_CONCEPT_WORDS,
+      wordsTitle: 'New to monitoring? Words you will see',
+    },
+    'monitoring/promql': {
+      groups: MN_PROMQL_GROUPS,
+      title: 'PromQL queries, explained',
+      lede: 'Questions you can ask of your numbers. Press the ? to see what each part means.',
+      find: 'Find a query, such as rate, sum or percentile',
+      noun: 'queries',
+      piece: 'The query, piece by piece',
+      col: 'Part',
+      copy: 'Copy query',
+      words: MN_PROMQL_WORDS,
+      wordsTitle: 'New to PromQL? Words you will see',
+    },
+    'monitoring/fields': {
+      groups: MN_FIELD_GROUPS,
+      title: 'Monitoring config fields, explained',
+      lede: 'The fields you will meet in prometheus.yml, rule files and alertmanager.yml. Press the ? to see what each does.',
+      find: 'Find a field, such as scrape_interval, route or for',
+      noun: 'fields',
+      piece: 'The example, line by line',
+      col: 'Line',
+      copy: 'Copy example',
+      words: MN_FIELD_WORDS,
+      wordsTitle: 'New to these files? Words you will see',
+    },
+    'monitoring/errors': {
+      groups: MN_ERROR_GROUPS,
+      title: 'Monitoring errors, in plain English',
+      lede: 'Match the message with an entry here. Each one says what it means and how to fix it.',
+      find: 'Find an error, such as refused, timeout or locked',
+      noun: 'errors',
+      piece: 'The message, piece by piece',
+      col: 'Part',
+      copy: 'Copy message',
+      words: MN_ERROR_WORDS,
+      wordsTitle: 'New to reading monitoring errors? Words you will see',
     },
     'jenkins/concepts': {
       groups: JK_CONCEPT_GROUPS,
@@ -1410,6 +1565,7 @@
         )
       );
 
+    run.setAttribute('aria-labelledby', 'run-title');
     run.replaceChildren(
       el('div', { class: 'term-head' }, el('h3', { id: 'run-title', text: 'Check it, then run it' }), el('p', { text: r.where })),
       el(
@@ -1588,6 +1744,15 @@
     ['dependabot', 'Dependabot (dependabot.yml)', '.github/dependabot.yml'],
     ['argocd', 'Argo CD (Application, ApplicationSet, Project)', 'application.yaml'],
     ['k8s', 'Kubernetes manifest (deployment.yaml and others)', 'manifest.yaml'],
+    ['helmchart', 'Helm Chart.yaml', 'mychart/Chart.yaml'],
+    ['helmvalues', 'Helm values file (values.yaml)', 'mychart/values.yaml'],
+    ['helmtemplate', 'Helm template (templates/*.yaml)', 'mychart/templates/deployment.yaml'],
+    ['kustomize', 'Kustomize (kustomization.yaml)', 'kustomization.yaml'],
+    ['promconfig', 'Prometheus (prometheus.yml)', 'prometheus.yml'],
+    ['promrules', 'Prometheus alert rules (rules/alerts.yml)', 'rules/alerts.yml'],
+    ['alertmanager', 'Alertmanager (alertmanager.yml)', 'alertmanager.yml'],
+    ['grafanads', 'Grafana data source / dashboards (provisioning YAML)', 'grafana/provisioning/datasources/prometheus.yml'],
+    ['grafanajson', 'Grafana dashboard (.json)', 'grafana/dashboards/overview.json'],
     ['playbook', 'Ansible playbook (.yml)', 'site.yml'],
     ['tasks', 'Ansible role tasks (.yml)', 'roles/app/tasks/main.yml'],
     ['inventory', 'Ansible inventory (.ini)', 'inventory.ini'],
@@ -1619,12 +1784,25 @@
       if (n === '.dockerignore') return 'dockerignore';
       if (/^nginx.*\.conf$/.test(n) || n === 'default.conf') return 'nginx';
       if (/\.sh$/.test(n)) return 'shell';
+      if (n === 'Chart.yaml') return 'helmchart';
+      if (/^values(-[\w.-]+)?\.ya?ml$/.test(n)) return 'helmvalues';
+      if (/^(kustomization\.ya?ml|Kustomization)$/.test(n)) return 'kustomize';
+      if (/^prometheus.*\.ya?ml$/.test(n)) return 'promconfig';
+      if (/^alertmanager.*\.ya?ml$/.test(n)) return 'alertmanager';
       if (/^\.env/.test(n)) return 'env';
     }
     const t = text.replace(/\r/g, '');
     if (/^\s*pipeline\s*\{/m.test(t) || /^\s*@Library/m.test(t)) return 'jenkinsfile';
     if (/^\s*def\s+call\s*\(/m.test(t)) return 'groovy';
     if (/^apiVersion:\s*argoproj\.io\//m.test(t)) return 'argocd';
+    if (/^kind:\s*Kustomization\b/m.test(t)) return 'kustomize';
+    if (/^scrape_configs\s*:/m.test(t)) return 'promconfig';
+    if (/^groups\s*:/m.test(t) && /^\s*-?\s*(alert|record)\s*:/m.test(t)) return 'promrules';
+    if (/^receivers\s*:/m.test(t) && /^route\s*:/m.test(t)) return 'alertmanager';
+    if (/^apiVersion:\s*1\s*$/m.test(t) && /^(datasources|providers)\s*:/m.test(t)) return 'grafanads';
+    if (/"panels"\s*:/.test(t) && /"(title|uid|schemaVersion)"\s*:/.test(t)) return 'grafanajson';
+    if (/^apiVersion:\s*v2\s*$/m.test(t) && /^name:\s*\S/m.test(t) && /^version:\s*\S/m.test(t)) return 'helmchart';
+    if (/\{\{/.test(t) && /^(apiVersion|kind):/m.test(t)) return 'helmtemplate';
     if (/^apiVersion:\s*\S/m.test(t) && /^kind:\s*\S/m.test(t)) return 'k8s';
     if (/^\s*(resource|provider|variable|output|data|module|terraform|locals)\b[^\n]*\{\s*$/m.test(t)) return 'terraform';
     const first = t.split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) || '';
@@ -1683,10 +1861,56 @@
     ta.setAttribute('aria-describedby', 'check-hint');
     const file = el('input', { type: 'file', id: 'check-file', accept: '.txt,.yml,.yaml,.ini,.cfg,.tf,.tfvars,.groovy,.sh,.env,.example,Jenkinsfile,Dockerfile,text/*' });
     const run = el('button', { type: 'button', class: 'btn primary', id: 'check-run' }, icon('test'), el('span', { class: 'label', text: 'Check it' }));
+    const explainBtn = el('button', { type: 'button', class: 'btn quiet', id: 'check-explain' }, icon('notes'), el('span', { class: 'label', text: 'Explain it' }));
     const clear = el('button', { type: 'button', class: 'btn quiet', text: 'Clear' });
     const sample = el('button', { type: 'button', class: 'btn quiet', text: 'Try a flawed example' });
     const out = el('section', { id: 'check-results', class: 'testpanel', 'aria-live': 'polite', hidden: true });
     const msg = el('p', { id: 'check-msg', class: 'hint', role: 'status' });
+    const exp = el('section', { id: 'check-explained', class: 'explained', 'aria-labelledby': 'explain-title', hidden: true });
+
+    function doExplain() {
+      const text = ta.value.replace(/\r\n?/g, '\n');
+      msg.textContent = '';
+      if (!text.trim()) {
+        exp.hidden = true;
+        msg.textContent = 'Paste a file first, or open one with the file button.';
+        return;
+      }
+      if (text.length > 300000) {
+        exp.hidden = true;
+        msg.textContent = 'That file is over 300 KB, which is more than this page is built for.';
+        return;
+      }
+      const picked = kind.value === 'auto' ? detectKind(text, file.files[0] && file.files[0].name) : kind.value;
+      const spec = CHECK_KINDS.find((k) => k[0] === picked);
+      const fileName = file.files[0] ? file.files[0].name : '';
+      const path = fileName || (spec && spec[2]) || 'file.yml';
+      let res;
+      try {
+        res = Explain.explain(path, text, SUITES);
+      } catch (err) {
+        exp.hidden = true;
+        msg.textContent = 'Stanza could not read this file: ' + err.message;
+        return;
+      }
+      const sheet = el('div', { class: 'sheet' });
+      res.rows.forEach((line, i) => {
+        const row = el('div', { class: line.n ? 'row annotated' : 'row' });
+        row.style.setProperty('--i', Math.min(i, 22));
+        if (line.n) row.tabIndex = 0;
+        row.append(el('span', { class: 'num', text: String(i + 1), 'aria-hidden': 'true' }), el('div', { class: 'code' }, el('span', { class: 'ln' }, colourFor(path, line.t))));
+        if (line.n) row.append(el('p', { class: 'note', text: (line.how === 'guess' ? 'A guess: ' : '') + line.n }));
+        sheet.append(row);
+      });
+      exp.replaceChildren(
+        el('h3', { id: 'explain-title', text: `Explained ${res.explained} of ${res.counted} lines` }),
+        el('p', { class: 'hint', text: 'Stanza has no server and no AI reading your file. It matches each line against the notes it writes for its own files, first by the whole line and then by the name before the colon. A note marked "A guess" is the usual meaning of that name, which can differ in your file. A line with no note is one Stanza has not met.' }),
+        sheet
+      );
+      exp.hidden = false;
+      exp.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+    explainBtn.addEventListener('click', doExplain);
 
     function jumpIn(path, n) {
       const lines = ta.value.split('\n');
@@ -1723,7 +1947,7 @@
       }
       const spec = CHECK_KINDS.find((k) => k[0] === picked);
       const fileName = file.files[0] ? file.files[0].name : '';
-      const path = kind.value === 'auto' && fileName && picked !== 'tasks' && picked !== 'groovy' && picked !== 'workflow' && picked !== 'dependabot' && picked !== 'dockerfile' && picked !== 'dockerignore' && picked !== 'nginx' && picked !== 'argocd' && picked !== 'k8s' ? fileName : spec[2];
+      const path = kind.value === 'auto' && fileName && picked !== 'tasks' && picked !== 'groovy' && picked !== 'workflow' && picked !== 'dependabot' && picked !== 'dockerfile' && picked !== 'dockerignore' && picked !== 'nginx' && picked !== 'argocd' && picked !== 'k8s' && !/^helm|^kustomize$|^prom|^alertmanager$|^grafana/.test(picked) ? fileName : spec[2];
       const files = [{ path, lines: text.replace(/\n$/, '').split('\n').map((t) => ({ t })) }];
       let res;
       try {
@@ -1748,6 +1972,7 @@
       file.value = '';
       kind.value = 'auto';
       out.hidden = true;
+      exp.hidden = true;
       msg.textContent = '';
       ta.focus();
     });
@@ -1778,9 +2003,10 @@
       el('div', { class: 'field' }, el('label', { for: 'check-kind', text: 'What kind of file is it?' }), kind),
       el('div', { class: 'field' }, el('label', { for: 'check-text', text: 'Your file' }), ta, el('p', { class: 'hint', id: 'check-hint', text: 'It is checked on its own, so a reference to something defined in another file (a variable, a resource) shows as a note, not an error.' })),
       el('div', { class: 'field' }, el('label', { for: 'check-file', text: 'Or open a file from your computer' }), file),
-      el('div', { class: 'check-actions' }, run, sample, clear),
+      el('div', { class: 'check-actions' }, run, explainBtn, sample, clear),
       msg,
-      out
+      out,
+      exp
     );
   }
 
@@ -1793,6 +2019,7 @@
     $('#download-all').disabled = !on;
     $('#download-all').hidden = !on || !currentFiles || currentFiles.length < 2;
     $('#test').disabled = !on;
+    $('#study').disabled = !on;
   }
 
   // A field with showIf is only shown when another answer has one of the listed values.
@@ -1930,6 +2157,14 @@
       const type = name.includes('.') ? 'text/plain' : 'application/octet-stream';
       saveBlob(new Blob([textOf(file)], { type }), name);
       say(`Downloaded ${name}.`);
+    });
+
+    $('#study').addEventListener('click', () => {
+      if (!currentFiles) return;
+      const md = Study.make({ suite, tool, files: currentFiles, run: typeof tool.run === 'function' ? tool.run(currentValues) : tool.run, values: currentValues });
+      const name = `${suite.id}-${tool.id}-study-notes.md`;
+      saveBlob(new Blob([md], { type: 'text/markdown' }), name);
+      say(`Downloaded ${name}. Open it in any text editor, or convert it to a PDF.`);
     });
 
     $('#download-all').addEventListener('click', () => {
@@ -2088,4 +2323,11 @@
   placeTabs();
   if (wideTabs.addEventListener) wideTabs.addEventListener('change', () => { placeTabs(); updateTabFade(); });
   route();
+
+  // Work offline after the first visit. Only runs over https or localhost.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
 })();

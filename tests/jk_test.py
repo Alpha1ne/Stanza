@@ -1,6 +1,7 @@
-import sys
+import sys,os,pathlib
+ROOT_URL=(pathlib.Path(__file__).resolve().parent.parent/'index.html').as_uri()
 from playwright.sync_api import sync_playwright
-BASE=(sys.argv[1] if len(sys.argv)>1 else 'file:///home/claude/stanza/index.html')
+BASE=(sys.argv[1] if len(sys.argv)>1 else ROOT_URL)
 fails=[]
 def check(n,c):
     print(('PASS ' if c else 'FAIL ')+n)

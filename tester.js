@@ -1034,7 +1034,7 @@ const Tester = (() => {
         if (/docker\.sock/.test(String(v))) out.push({ file: file.path, level: 'warn', name: 'Docker socket shared', detail: `${name} can control the host's Docker, which is nearly root on the host. Use it only on a machine you trust.`, line: lineOf(s) });
         if (/^\.\/|^\//.test(src) && files.length) {
           const local = src.replace(/^\.\//, '');
-          if (/^\.\//.test(String(v)) && !files.some((f) => f.path === local)) out.push({ file: file.path, level: 'warn', name: 'Mounted file exists', detail: `${src} is mounted into ${name}, but is not among these files.`, line: lineOf(s) });
+          if (/^\.\//.test(String(v)) && !files.some((f) => f.path === local || f.path.startsWith(local.replace(/\/$/, '') + '/'))) out.push({ file: file.path, level: 'warn', name: 'Mounted file exists', detail: `${src} is mounted into ${name}, but is not among these files.`, line: lineOf(s) });
         }
       }
       const env = s.environment;
@@ -2491,14 +2491,14 @@ const Tester = (() => {
   }
 
   function ksIsManifest(text) {
-    return /^apiVersion:\s*\S/m.test(text) && /^kind:\s*\S/m.test(text) && !/^apiVersion:\s*argoproj\.io\//m.test(text);
+    return /^apiVersion:\s*\S/m.test(text) && /^kind:\s*\S/m.test(text) && !/^apiVersion:\s*argoproj\.io\//m.test(text) && !/^kind:\s*Kustomization\b/m.test(text) && !/\{\{/.test(text);
   }
 
   // Every Kubernetes object in every file: [{file, off, v}]
   function ksCollect(files) {
     const all = [];
     for (const f of files) {
-      if (!/\.ya?ml$/.test(f.path)) continue;
+      if (!/\.ya?ml$/.test(f.path) || isPatchPath(f.path) || isHelmTemplatePath(f.path)) continue;
       const text = textOf(f);
       if (!ksIsManifest(text)) continue;
       for (const doc of acDocs(text)) {
@@ -2802,6 +2802,702 @@ const Tester = (() => {
   }
 
   /* ---------------------------------------------------------------- *
+   *  Helm charts
+   * ---------------------------------------------------------------- */
+
+  const hkDir = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  function hkJoin(dir, rel) {
+    const out = [];
+    for (const seg of (dir ? dir + '/' + rel : rel).split('/')) {
+      if (seg === '' || seg === '.') continue;
+      if (seg === '..') { if (out.length) out.pop(); else out.push('..'); } else out.push(seg);
+    }
+    return out.join('/');
+  }
+
+  const isHelmTemplatePath = (p) => /(^|\/)templates\/[^/]+\.(ya?ml|tpl|txt)$/.test(p);
+  const isHelmValuesPath = (p) => /^values(-[\w.-]+)?\.ya?ml$/.test(base(p));
+  const isKustomizationPath = (p) => /^(kustomization\.ya?ml|Kustomization)$/.test(base(p));
+  const isPatchPath = (p) => /(^|[-_.])patch([-_.]|\.ya?ml$)/i.test(base(p)) && /\.ya?ml$/.test(p);
+
+  function hkChartValues(files, dir) {
+    const f = files.find((x) => x.path === hkJoin(dir, 'values.yaml'));
+    if (!f) return null;
+    const r = parseYaml(textOf(f));
+    return !r.errors.length && isObj(r.value) ? r.value : null;
+  }
+
+  const HK_SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+
+  function checkHelmChartFile(file, files, out) {
+    const F = file.path;
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const { value: v, errors } = parseYaml(textOf(file));
+    for (const e of errors) add('error', 'YAML syntax', e.msg, e.line);
+    if (errors.length || !isObj(v)) { if (!errors.length) add('error', 'YAML syntax', 'Chart.yaml must be a mapping of keys.'); return null; }
+    add('pass', 'YAML syntax', 'The file reads as valid YAML.');
+    if (v.apiVersion === 'v2') add('pass', 'apiVersion is v2', 'v2 is the chart format for Helm 3 and later.', keyLine(v, 'apiVersion'));
+    else if (v.apiVersion === 'v1') add('warn', 'apiVersion is v2', 'v1 is the old Helm 2 format. Use apiVersion: v2.', keyLine(v, 'apiVersion'));
+    else add('error', 'apiVersion is v2', 'Chart.yaml must start with apiVersion: v2.', keyLine(v, 'apiVersion') || 1);
+    const name = strOf(v.name);
+    if (!name) add('error', 'Has a name', 'Chart.yaml has no "name:".');
+    else if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name)) add('error', 'Name is valid', `"${name}" should be lowercase letters, digits and - only.`, keyLine(v, 'name'));
+    else add('pass', 'Name is valid', `The chart is called "${name}".`, keyLine(v, 'name'));
+    const ver = strOf(v.version);
+    if (!ver) add('error', 'Has a version', 'Chart.yaml has no "version:". Helm refuses a chart without one.');
+    else if (!HK_SEMVER.test(ver)) add('error', 'Version is semver', `"${ver}" is not three numbers like 0.1.0.`, keyLine(v, 'version'));
+    else add('pass', 'Version is semver', `Chart version ${ver}.`, keyLine(v, 'version'));
+    if (v.appVersion === undefined) add('info', 'Has an appVersion', 'No appVersion. It is only a label, but helm list shows it.');
+    else if (typeof v.appVersion !== 'string') add('warn', 'appVersion is quoted', `appVersion is read as the number ${v.appVersion}. Write it in quotes, like "1.10", so it stays text.`, keyLine(v, 'appVersion'));
+    else add('pass', 'appVersion is quoted', 'Read as text.', keyLine(v, 'appVersion'));
+    if (v.type !== undefined && !['application', 'library'].includes(strOf(v.type))) add('error', 'Type is valid', 'type must be "application" or "library".', keyLine(v, 'type'));
+    const dir = hkDir(F);
+    if (files.length > 1 && !files.some((x) => x.path.startsWith(hkJoin(dir, 'templates') + '/'))) add('warn', 'Has templates', 'No files under templates/. A chart with no templates installs nothing.');
+    return { v, dir };
+  }
+
+  function hkTemplateFiles(files, dir) {
+    const t = hkJoin(dir, 'templates') + '/';
+    return files.filter((x) => x.path.startsWith(t) && isHelmTemplatePath(x.path));
+  }
+
+  function hkDefines(files, dir) {
+    const set = new Set();
+    for (const f of hkTemplateFiles(files, dir)) for (const m of textOf(f).matchAll(/\{\{-?\s*(?:define|block)\s+"([^"]+)"/g)) set.add(m[1]);
+    return set;
+  }
+
+  function hkTruthy(x) {
+    return !(x === undefined || x === null || x === false || x === '' || x === 0 || (isArr(x) && !x.length) || (isObj(x) && !Object.keys(x).filter((k) => k !== '__line' && k !== '__lines').length));
+  }
+  function hkGet(values, path) {
+    let cur = values;
+    for (const seg of path) {
+      if (!isObj(cur) || !(seg in cur)) return { found: false, parentOk: isObj(cur) };
+      cur = cur[seg];
+    }
+    return { found: true, value: cur };
+  }
+
+  function checkHelmTemplate(file, files, out) {
+    const F = file.path;
+    const text = textOf(file);
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const dir = hkDir(hkDir(F));
+    const lineAt = (idx) => text.slice(0, idx).split('\n').length;
+    const opens = (text.match(/\{\{/g) || []).length;
+    const closes = (text.match(/\}\}/g) || []).length;
+    if (opens !== closes) { add('error', 'Braces match', `There are ${opens} "{{" and ${closes} "}}". Every blank needs both.`); return; }
+    add('pass', 'Braces match', 'Every {{ has a }}.');
+    const actions = [...text.matchAll(/\{\{-?\s*([\s\S]*?)\s*-?\}\}/g)].map((m) => ({ body: m[1].trim(), line: lineAt(m.index), idx: m.index }));
+    // if / end balance
+    let depth = 0;
+    let bad = null;
+    for (const a of actions) {
+      if (a.body.startsWith('/*')) continue;
+      if (/^(if|with|range|define|block)\b/.test(a.body)) depth++;
+      else if (a.body === 'end') { depth--; if (depth < 0 && !bad) bad = a.line; }
+    }
+    if (depth > 0) add('error', 'Every if has an end', `${depth} block(s) (if, with, range or define) are never closed with {{ end }}. Helm reports "unexpected EOF".`);
+    else if (bad) add('error', 'Every if has an end', 'An {{ end }} has nothing to close.', bad);
+    else add('pass', 'Every if has an end', 'Every if, with, range and define is closed.');
+    const isHelper = /^_/.test(base(F));
+    const isNotes = base(F) === 'NOTES.txt';
+    // include names and the dot
+    const defined = hkDefines(files, dir);
+    let incOk = true;
+    for (const a of actions) {
+      for (const m of a.body.matchAll(/\binclude\s+"([^"]+)"(\s+[^\s|)]+)?/g)) {
+        if (!m[2]) { add('error', 'include has a dot', `include "${m[1]}" needs a second part, usually a dot: include "${m[1]}" .`, a.line); incOk = false; }
+        else if (defined.size && !defined.has(m[1])) { add('error', 'include finds its template', `include "${m[1]}" has no matching define in this chart's templates.`, a.line); incOk = false; }
+      }
+    }
+    if (incOk && actions.some((a) => /\binclude\b/.test(a.body))) add('pass', 'include finds its template', 'Every include names a define and passes the dot.');
+    // toYaml spacing
+    for (const a of actions) {
+      if (/\btoYaml\b/.test(a.body) && !/\b(n?indent)\b/.test(a.body)) add('warn', 'toYaml is indented', 'toYaml output must be piped to nindent (or indent), or the YAML breaks: ... | toYaml | nindent 4.', a.line);
+    }
+    if (isHelper || isNotes) return;
+    // .Values references
+    const values = hkChartValues(files, dir);
+    if (values) {
+      const seen = new Set();
+      let missing = 0;
+      for (const a of actions) {
+        for (const m of a.body.matchAll(/\$?\.Values((?:\.[A-Za-z_][\w-]*)+)/g)) {
+          const path = m[1].slice(1).split('.');
+          const key = path.join('.');
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const r = hkGet(values, path);
+          if (!r.found) {
+            missing++;
+            const parent = hkGet(values, path.slice(0, -1));
+            if (path.length > 1 && !parent.found) add('error', 'Value exists', `.Values.${key} reads "${path.slice(0, -1).join('.')}", which is not in values.yaml. Helm stops with "nil pointer evaluating interface {}".`, a.line);
+            else add('warn', 'Value exists', `.Values.${key} is not in values.yaml, so it will be empty unless set at install time.`, a.line);
+          }
+        }
+      }
+      if (!missing && seen.size) add('pass', 'Values exist', `All ${seen.size} value(s) used here are in values.yaml.`);
+    } else if (/\.Values\./.test(text)) add('info', 'Values exist', 'values.yaml is not among the files checked, so Stanza cannot tell if every value exists.');
+    // image rules
+    const img = /^\s*image:\s*(.+)$/m.exec(text);
+    if (img) {
+      const iv = img[1];
+      if (/:latest\b/.test(iv)) add('error', 'Image is pinned', 'The image uses :latest. Use a fixed version tag.', lineAt(img.index));
+      else if (/\.Values\.image\.tag/.test(iv) && !/\brequired\b|\bdefault\b/.test(iv)) add('info', 'Image tag is required', 'If image.tag is empty the image becomes "name:" and the pod cannot start. Use required "message" .Values.image.tag.', lineAt(img.index));
+      else if (/\brequired\b/.test(iv)) add('pass', 'Image tag is required', 'The chart refuses to install without a tag.', lineAt(img.index));
+    }
+    if (/^\s*privileged:\s*true\b/m.test(text)) add('error', 'Not privileged', 'privileged: true gives the container nearly full control of the node.', lineAt(text.search(/^\s*privileged:\s*true\b/m)));
+    if (/^kind:\s*Ingress/m.test(text) && /apiVersion:\s*(extensions|networking\.k8s\.io)\/v1beta1/.test(text)) add('error', 'apiVersion still exists', 'This apiVersion was removed from Kubernetes. Use networking.k8s.io/v1.', lineAt(text.search(/apiVersion:/)));
+    if (/^kind:\s*Secret/m.test(text) && /^\s*(data|stringData):\s*$/m.test(text) && !/\.Values/.test(text.split(/^\s*(data|stringData):/m)[2] || '')) add('warn', 'No secret values in a chart', 'A Secret with fixed values in a chart ends up in Git.');
+  }
+
+  function checkHelmValues(file, files, out) {
+    const F = file.path;
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const { value: v, errors } = parseYaml(textOf(file));
+    for (const e of errors) add('error', 'YAML syntax', e.msg, e.line);
+    if (errors.length) return null;
+    if (v === null || v === undefined) { add('info', 'Has values', 'The file is empty.'); return null; }
+    if (!isObj(v)) { add('error', 'YAML syntax', 'A values file must be a mapping of keys.'); return null; }
+    add('pass', 'YAML syntax', 'The file reads as valid YAML.');
+    const isBase = base(F) === 'values.yaml';
+    const tag = v.image && isObj(v.image) ? v.image.tag : undefined;
+    if (tag !== undefined) {
+      if (typeof tag !== 'string') add('warn', 'Tag is quoted', `image.tag is read as the number ${tag}. Write it in quotes, like "1.10", or 1.10 becomes 1.1.`, keyLine(v.image, 'tag'));
+      else if (tag === 'latest') add('error', 'Tag is pinned', 'image.tag is "latest". Use a fixed version.', keyLine(v.image, 'tag'));
+      else if (tag === '') add(isBase ? 'info' : 'warn', 'Tag is set', isBase ? 'image.tag is empty, so every install must set it (a chart using "required" stops otherwise).' : 'image.tag is empty here.', keyLine(v.image, 'tag'));
+      else add('pass', 'Tag is pinned', `Runs image tag ${tag}.`, keyLine(v.image, 'tag'));
+    }
+    if (isObj(v.image) && typeof v.image.repository === 'string' && /:[^/:]+$/.test(v.image.repository) && !/:\d+\//.test(v.image.repository)) add('warn', 'Repository has no tag', `image.repository "${v.image.repository}" includes a tag. Put the tag in image.tag.`, keyLine(v.image, 'repository'));
+    // secrets
+    const walk = (o, path) => {
+      if (!isObj(o)) return;
+      for (const [k, x] of Object.entries(o)) {
+        if (k === '__line' || k === '__lines') continue;
+        if (isObj(x)) walk(x, path.concat(k));
+        else if (typeof x === 'string' && SECRET_NAME.test(k) && x && !PLACEHOLDER.test(x) && !/^(secretName|existingSecret|.*Secret(Name)?)$/i.test(k)) add('error', 'No secrets in values', `"${path.concat(k).join('.')}" looks like a password or key with its value written in the file. Values files go into Git. Use a Secret made outside the chart.`, keyLine(o, k));
+      }
+    };
+    walk(v, []);
+    if (isBase) {
+      if (isObj(v.resources) && (isObj(v.resources.requests) && isObj(v.resources.limits))) add('pass', 'Resources are set', 'Requests and limits are given.', keyLine(v, 'resources'));
+      else add('warn', 'Resources are set', 'No resources with both requests and limits. Pods without them can use up a whole node, and autoscaling by percent will not work.', keyLine(v, 'resources') || 1);
+      const sc = isObj(v.securityContext) ? v.securityContext : isObj(v.podSecurityContext) ? v.podSecurityContext : null;
+      if (sc && sc.runAsNonRoot === true) add('pass', 'Runs as non-root', 'runAsNonRoot is on.', keyLine(v, 'securityContext'));
+      else add('warn', 'Runs as non-root', 'No securityContext with runAsNonRoot: true. Add one, with a numeric runAsUser.');
+      if (isObj(v.service) && v.service.type === 'LoadBalancer') add('info', 'Service type', 'LoadBalancer creates a cloud load balancer, which usually costs money. An Ingress shares one for many apps.', keyLine(v.service, 'type'));
+    } else {
+      // an environment file: keys should exist in the chart's own values.yaml
+      const dir = hkDir(F);
+      const baseVals = hkChartValues(files, dir) || hkChartValues(files, hkDir(dir));
+      if (baseVals) {
+        const unknown = Object.keys(v).filter((k) => k !== '__line' && k !== '__lines' && !(k in baseVals));
+        if (unknown.length) for (const k of unknown) add('warn', 'Key exists in the chart', `"${k}" is not in the chart's values.yaml. If it is a typo, Helm silently ignores it.`, keyLine(v, k));
+        else add('pass', 'Keys exist in the chart', 'Every top-level key is also in values.yaml.');
+      } else add('info', 'Keys exist in the chart', 'The chart\'s values.yaml is not among the files checked, so Stanza cannot spot a misspelled key.');
+    }
+    return { v, isBase };
+  }
+
+  function dryHelmChart(chart, files) {
+    const dir = chart.dir;
+    const values = hkChartValues(files, dir) || {};
+    const name = strOf(chart.v.name);
+    const L = [line(`$ helm upgrade --install ${name} ./${name} --atomic --wait`, 'cmd')];
+    L.push(line(`Rendering templates with the defaults in values.yaml...`, 'out'));
+    let n = 0;
+    for (const f of hkTemplateFiles(files, dir)) {
+      const b = base(f.path);
+      if (b.startsWith('_') || b === 'NOTES.txt') continue;
+      const t = textOf(f);
+      const kind = (/^kind:\s*(\S+)/m.exec(t) || [])[1] || 'object';
+      const cond = /^\{\{-?\s*if\s+(?:not\s+)?\.Values((?:\.[\w-]+)+)\s*-?\}\}/.exec(t.trim());
+      let on = true;
+      if (cond) {
+        const r = hkGet(values, cond[1].slice(1).split('.'));
+        on = hkTruthy(r.found ? r.value : undefined);
+        if (/^\{\{-?\s*if\s+not\b/.test(t.trim())) on = !on;
+        if (!on) { L.push(line(`  skipped  ${kind}  (${cond[1].slice(1)} is off in values.yaml)`, 'skip')); continue; }
+      }
+      n++;
+      L.push(line(`  created  ${kind}  from ${b}`, 'ok'));
+    }
+    L.push(line(`# ${n} object(s) would be sent to the cluster. A release called "${name}" is saved as revision 1.`, 'why'));
+    L.push(line('# --wait holds until the pods are ready. --atomic undoes everything if they never are.', 'why'));
+    const rc = (values.replicaCount !== undefined ? values.replicaCount : '?');
+    L.push(line(`Deployment: ${strOf(rc)} pod(s), image ${isObj(values.image) ? strOf(values.image.repository) + ':' + strOf(values.image.tag) : '?'}`, 'out'));
+    return L;
+  }
+
+  /* ---------------------------------------------------------------- *
+   *  Kustomize
+   * ---------------------------------------------------------------- */
+
+  const KZ_DEPRECATED = {
+    commonLabels: 'Use labels: with pairs and includeSelectors.',
+    bases: 'List the folders under resources: instead.',
+    patchesStrategicMerge: 'Use patches: with a path.',
+    patchesJson6902: 'Use patches: with a target and a patch.',
+    vars: 'Use replacements: instead.',
+    commonAnnotations: 'Still works, but it also changes selectors in some versions. Prefer patches or labels.',
+  };
+
+  function kzLoad(files, path) {
+    const f = files.find((x) => x.path === path);
+    if (!f) return null;
+    const r = parseYaml(textOf(f));
+    return r.errors.length ? null : r.value;
+  }
+
+  function kzFindKustomization(files, dir) {
+    for (const n of ['kustomization.yaml', 'kustomization.yml', 'Kustomization']) {
+      const p = hkJoin(dir, n);
+      if (files.some((x) => x.path === p)) return p;
+    }
+    return null;
+  }
+
+  function kzResolve(files, dir, entry) {
+    // returns {kind:'file'|'dir'|'remote'|'missing'|'nodirkz', path}
+    if (/^(https?:\/\/|git@|ssh:\/\/|github\.com\/)/.test(entry)) return { kind: 'remote' };
+    const p = hkJoin(dir, entry);
+    if (files.some((x) => x.path === p)) return { kind: 'file', path: p };
+    const k = kzFindKustomization(files, p);
+    if (k) return { kind: 'dir', path: p, kz: k };
+    if (files.some((x) => x.path.startsWith(p + '/'))) return { kind: 'nodirkz', path: p };
+    return { kind: 'missing', path: p };
+  }
+
+  // All objects a kustomization builds from its resources (names only).
+  function kzObjects(files, kzPath, depth = 0) {
+    const objs = [];
+    if (depth > 6) return objs;
+    const v = kzLoad(files, kzPath);
+    if (!isObj(v)) return objs;
+    const dir = hkDir(kzPath);
+    for (const e of isArr(v.resources) ? v.resources : []) {
+      const r = kzResolve(files, dir, strOf(e));
+      if (r.kind === 'file') {
+        const f = files.find((x) => x.path === r.path);
+        for (const doc of acDocs(textOf(f))) {
+          const o = parseYaml(doc.lines.join('\n')).value;
+          if (isObj(o) && o.kind) objs.push({ kind: strOf(o.kind), name: strOf(o.metadata && o.metadata.name), v: o, from: r.path });
+        }
+      } else if (r.kind === 'dir') objs.push(...kzObjects(files, r.kz, depth + 1));
+    }
+    const gen = (kind, g) => { if (isObj(g) && !objs.some((o) => o.generated && o.kind === kind && o.name === strOf(g.name))) objs.push({ kind, name: strOf(g.name), generated: true }); };
+    for (const g of isArr(v.configMapGenerator) ? v.configMapGenerator : []) gen('ConfigMap', g);
+    for (const g of isArr(v.secretGenerator) ? v.secretGenerator : []) gen('Secret', g);
+    return objs;
+  }
+
+  function checkKustomization(file, files, out) {
+    const F = file.path;
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const { value: v, errors } = parseYaml(textOf(file));
+    for (const e of errors) add('error', 'YAML syntax', e.msg, e.line);
+    if (errors.length) return null;
+    if (!isObj(v)) { add('error', 'YAML syntax', 'A kustomization.yaml must be a mapping of keys.'); return null; }
+    add('pass', 'YAML syntax', 'The file reads as valid YAML.');
+    const dir = hkDir(F);
+    const alone = files.filter((x) => /\.ya?ml$|Kustomization$/.test(x.path)).length <= 1;
+    if (v.kind !== undefined && v.kind !== 'Kustomization') add('error', 'Kind is Kustomization', `kind is "${strOf(v.kind)}". It must be Kustomization.`, keyLine(v, 'kind'));
+    if (v.apiVersion !== undefined && !/^kustomize\.config\.k8s\.io\/v1(beta1)?$/.test(strOf(v.apiVersion))) add('error', 'apiVersion is right', `apiVersion "${strOf(v.apiVersion)}" should be kustomize.config.k8s.io/v1beta1.`, keyLine(v, 'apiVersion'));
+    else if (v.apiVersion === undefined) add('info', 'Has apiVersion and kind', 'Both lines are optional, but writing them is clearer.');
+    for (const [k, msg] of Object.entries(KZ_DEPRECATED)) if (v[k] !== undefined) add('warn', 'No deprecated fields', `"${k}" is deprecated. ${msg} Run: kustomize edit fix`, keyLine(v, k));
+    const known = new Set(['apiVersion', 'kind', 'metadata', 'resources', 'namespace', 'namePrefix', 'nameSuffix', 'labels', 'images', 'replicas', 'patches', 'configMapGenerator', 'secretGenerator', 'generatorOptions', 'components', 'replacements', 'crds', 'configurations', 'openapi', 'buildMetadata', 'sortOptions', 'helmCharts', 'helmGlobals', 'transformers', 'generators', 'annotations', 'labelsRemove', ...Object.keys(KZ_DEPRECATED), '__line', '__lines']);
+    for (const k of Object.keys(v)) if (!known.has(k)) add('error', 'Field name is known', `"${k}" is not a kustomization.yaml field. Check the spelling (it is case-sensitive).`, keyLine(v, k));
+    // resources
+    const res = isArr(v.resources) ? v.resources : [];
+    if (!res.length && !isArr(v.configMapGenerator) && !isArr(v.components) && !isArr(v.helmCharts)) add('error', 'Has resources', 'No "resources:" list, so there is nothing to build.', lineOf(v));
+    let missing = 0;
+    for (const e of res) {
+      const r = kzResolve(files, dir, strOf(e));
+      if (r.kind === 'remote') add(/[?&]ref=/.test(strOf(e)) ? 'info' : 'warn', 'Remote resource is pinned', `"${strOf(e)}" is fetched from the internet at build time. ${/[?&]ref=/.test(strOf(e)) ? 'It names a ref, good.' : 'Add ?ref=TAG so a later change cannot alter your deploy.'}`, keyLine(v, 'resources'));
+      else if (r.kind === 'missing' && !/\.ya?ml$/.test(strOf(e))) add('info', 'Base folder is checked', `"${strOf(e)}" is a folder that is not among the files checked, so Stanza cannot look inside it. Check it too, or run kubectl kustomize.`, keyLine(v, 'resources'));
+      else if (r.kind === 'missing') { if (!alone) { missing++; add('error', 'Resource exists', `"${strOf(e)}" is not among the files checked (looked for ${r.path}). Kustomize stops with "accumulating resources".`, keyLine(v, 'resources')); } }
+      else if (r.kind === 'nodirkz') { missing++; add('error', 'Folder has a kustomization.yaml', `"${strOf(e)}" is a folder with no kustomization.yaml, so Kustomize cannot build it.`, keyLine(v, 'resources')); }
+    }
+    if (alone && res.length) add('info', 'Resource files exist', 'Only this file was checked, so Stanza cannot tell if the files in resources exist. Check them with the Check my file page, or run kubectl kustomize.', keyLine(v, 'resources'));
+    else if (res.length && !missing) add('pass', 'Resource files exist', `All ${res.length} entries were found.`, keyLine(v, 'resources'));
+    const dup = res.filter((e, i) => res.indexOf(e) !== i);
+    if (dup.length) add('error', 'No file listed twice', `"${strOf(dup[0])}" is listed twice. Kustomize stops with "already registered id".`, keyLine(v, 'resources'));
+    // namespace
+    if (v.namespace !== undefined) {
+      if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(strOf(v.namespace)) || strOf(v.namespace).length > 63) add('error', 'Namespace is valid', `"${strOf(v.namespace)}" is not a valid namespace name.`, keyLine(v, 'namespace'));
+      else add('pass', 'Namespace is valid', `Everything goes in "${v.namespace}". Remember to create it first.`, keyLine(v, 'namespace'));
+    }
+    // images
+    for (const im of isArr(v.images) ? v.images : []) {
+      if (!isObj(im)) continue;
+      if (!im.name) add('error', 'Image has a name', 'An images: entry needs "name:".', lineOf(im));
+      if (im.newTag !== undefined) {
+        if (typeof im.newTag !== 'string') add('warn', 'Tag is quoted', `newTag is read as the number ${im.newTag}. Write it in quotes, like "1.10".`, keyLine(im, 'newTag'));
+        else if (im.newTag === 'latest') add('error', 'Tag is pinned', 'newTag is "latest". Use a fixed version.', keyLine(im, 'newTag'));
+        else add('pass', 'Tag is pinned', `${strOf(im.name)} runs tag ${im.newTag}.`, keyLine(im, 'newTag'));
+      }
+    }
+    const objs = kzObjects(files, F);
+    const real = objs.filter((o) => !o.generated);
+    // replicas
+    for (const r of isArr(v.replicas) ? v.replicas : []) {
+      if (!isObj(r)) continue;
+      if (!Number.isInteger(Number(r.count)) || Number(r.count) < 0) add('error', 'Replica count is a number', `count "${strOf(r.count)}" is not a whole number.`, keyLine(r, 'count'));
+      if (real.length && !real.some((o) => ['Deployment', 'StatefulSet'].includes(o.kind) && o.name === strOf(r.name))) add('error', 'Replica target exists', `No Deployment or StatefulSet named "${strOf(r.name)}" is in the resources.`, lineOf(r));
+    }
+    // patches
+    for (const p of isArr(v.patches) ? v.patches : []) {
+      if (!isObj(p)) continue;
+      if (p.path) {
+        const pf = hkJoin(dir, strOf(p.path));
+        if (!alone && !files.some((x) => x.path === pf)) add('error', 'Patch file exists', `Patch file "${strOf(p.path)}" is not among the files checked.`, keyLine(p, 'path'));
+        else if (!alone) {
+          const pv = kzLoad(files, pf);
+          if (isObj(pv) && !p.target && real.length && !real.some((o) => o.kind === strOf(pv.kind) && o.name === strOf(pv.metadata && pv.metadata.name))) add('error', 'Patch target exists', `The patch names ${strOf(pv.kind)} "${strOf(pv.metadata && pv.metadata.name)}", which is not in the resources. Use the name written in the base, without any prefix.`, keyLine(p, 'path'));
+          else if (isObj(pv)) add('pass', 'Patch file exists', `${strOf(p.path)} patches ${strOf(pv.kind)} ${strOf(pv.metadata && pv.metadata.name)}.`, keyLine(p, 'path'));
+        }
+      } else if (!p.patch) add('error', 'Patch has content', 'A patches: entry needs "path:" or "patch:".', lineOf(p));
+    }
+    // generators
+    for (const g of isArr(v.configMapGenerator) ? v.configMapGenerator : []) {
+      if (!isObj(g)) continue;
+      for (const lit of isArr(g.literals) ? g.literals : []) {
+        const s = strOf(lit);
+        const i = s.indexOf('=');
+        const key = i < 0 ? s : s.slice(0, i);
+        const val = i < 0 ? '' : s.slice(i + 1);
+        if (SECRET_NAME.test(key) && val && !PLACEHOLDER.test(val)) add('error', 'No secrets in a ConfigMap', `"${key}" looks like a secret, and a ConfigMap is not protected. It would also be in Git. Make a Secret another way.`, keyLine(g, 'literals'));
+      }
+      if (['merge', 'replace'].includes(strOf(g.behavior))) {
+        const baseGens = [];
+        for (const e of res) { const r = kzResolve(files, dir, strOf(e)); if (r.kind === 'dir') baseGens.push(...kzObjects(files, r.kz).filter((o) => o.generated)); }
+        const baseHas = baseGens.some((o) => o.kind === 'ConfigMap' && o.name === strOf(g.name));
+        const canTell = res.some((e) => kzResolve(files, dir, strOf(e)).kind === 'dir');
+        if (canTell && !baseHas) add('error', 'Generator has something to merge', `behavior: ${g.behavior} needs a configMapGenerator named "${strOf(g.name)}" in the base, and none was found.`, keyLine(g, 'behavior'));
+        else if (baseHas) add('pass', 'Generator has something to merge', `"${strOf(g.name)}" exists in the base.`, keyLine(g, 'behavior'));
+      }
+    }
+    for (const g of isArr(v.secretGenerator) ? v.secretGenerator : []) {
+      if (!isObj(g)) continue;
+      if (isArr(g.literals) && g.literals.length) add('error', 'No secrets in Git', `secretGenerator "${strOf(g.name)}" has literal values. They would be committed to Git. Make the Secret another way.`, keyLine(g, 'literals'));
+      else if (isArr(g.files) && g.files.length) add('warn', 'Secret files are not committed', `secretGenerator "${strOf(g.name)}" reads files. Make sure those files are in .gitignore.`, keyLine(g, 'files'));
+    }
+    if (isObj(v.generatorOptions) && v.generatorOptions.disableNameSuffixHash === true) add('info', 'Name hash is off', 'Without the hash, pods do not restart when a ConfigMap changes. Run kubectl rollout restart yourself.', keyLine(v, 'generatorOptions'));
+    for (const l of isArr(v.labels) ? v.labels : []) if (isObj(l) && l.includeSelectors === true) add('info', 'includeSelectors', 'includeSelectors puts the label in selectors. Selectors cannot change on a running app, so set it once and never change it.', lineOf(l));
+    return { v, dir, objs };
+  }
+
+  function dryKustomize(k, files) {
+    const v = k.v;
+    const L = [line(`$ kubectl kustomize ${k.dir || '.'}`, 'cmd')];
+    const objs = k.objs;
+    const ns = v.namespace ? strOf(v.namespace) : '';
+    const pre = strOf(v.namePrefix);
+    const suf = strOf(v.nameSuffix);
+    L.push(line(`# Reads ${isArr(v.resources) ? v.resources.length : 0} resource entr${(isArr(v.resources) ? v.resources.length : 0) === 1 ? 'y' : 'ies'}, then applies the changes below. Nothing is sent to the cluster.`, 'why'));
+    for (const o of objs) {
+      const nm = (pre || suf) && o.kind !== 'Namespace' ? `${pre}${o.name}${suf}` : o.name;
+      L.push(line(`${o.kind}/${nm}${ns && o.kind !== 'Namespace' ? '  namespace: ' + ns : ''}${o.generated ? '  (generated, name gets a hash)' : ''}`, 'out'));
+    }
+    if (!objs.length) L.push(line('(no objects found among the files checked)', 'skip'));
+    for (const im of isArr(v.images) ? v.images : []) if (isObj(im)) L.push(line(`image ${strOf(im.name)}  →  ${im.newName ? strOf(im.newName) : strOf(im.name)}:${strOf(im.newTag || '(unchanged)')}`, 'changed'));
+    for (const r of isArr(v.replicas) ? v.replicas : []) if (isObj(r)) L.push(line(`replicas of ${strOf(r.name)}  →  ${strOf(r.count)}`, 'changed'));
+    for (const p of isArr(v.patches) ? v.patches : []) if (isObj(p)) L.push(line(`patch ${strOf(p.path || 'inline')} merged in`, 'changed'));
+    if (ns) L.push(line(`# Kustomize does not create namespace "${ns}". Create it first, or apply will fail with NotFound.`, 'why'));
+    return L;
+  }
+
+  function checkKubePatch(file, out) {
+    const F = file.path;
+    const add = (level, name, detail, ln) => out.push({ file: F, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const { value: v, errors } = parseYaml(textOf(file));
+    for (const e of errors) add('error', 'YAML syntax', e.msg, e.line);
+    if (errors.length) return;
+    if (!isObj(v)) { add('error', 'YAML syntax', 'A patch must be a mapping of keys.'); return; }
+    add('pass', 'YAML syntax', 'The file reads as valid YAML.');
+    if (!v.apiVersion || !v.kind) add('error', 'Names its target', 'A patch needs apiVersion and kind, to say which object it changes.');
+    else add('pass', 'Names its target', `Patches ${strOf(v.kind)}.`, keyLine(v, 'kind'));
+    if (!(v.metadata && v.metadata.name)) add('error', 'Has a name', 'A patch needs metadata.name, the name of the object in the base. Kustomize stops with "missing metadata.name".');
+    const ps = ksPodSpec(v);
+    if (ps && isArr(ps.ps.containers)) for (const c of ps.ps.containers) if (isObj(c) && !c.name) add('error', 'Container is named', 'A container in a patch is matched by its name. Without it the patch cannot find the container.', lineOf(c));
+  }
+
+  /* ---------------------------------------------------------------- *
+   *  Monitoring: Prometheus, alert rules, Alertmanager, Grafana
+   * ---------------------------------------------------------------- */
+
+  const MN_SECRET_KEYS = /^(smtp_auth_password|auth_password|password|bearer_token|api_url|webhook_url|routing_key|service_key|token|bot_token|auth_secret|secret|client_secret|basicAuthPassword|secureJsonData)$/;
+
+  function mnKind(p, text) {
+    if (/\.json$/i.test(p)) return /"panels"\s*:/.test(text) && /"(title|uid|schemaVersion)"\s*:/.test(text) ? 'grafanajson' : null;
+    if (!/\.ya?ml$/.test(p) || /\{\{\s*\.(Values|Release|Chart)/.test(text)) return null;
+    if (/^scrape_configs\s*:/m.test(text)) return 'promconfig';
+    if (/^groups\s*:/m.test(text) && /^\s*-?\s*(alert|record)\s*:/m.test(text)) return 'promrules';
+    if (/^receivers\s*:/m.test(text) && /^route\s*:/m.test(text)) return 'alertmanager';
+    if (/^apiVersion:\s*1\s*$/m.test(text) && /^(datasources|providers)\s*:/m.test(text)) return 'grafanaprov';
+    return null;
+  }
+
+  const MN_DUR = /^(\d+(ms|s|m|h|d|w|y))+$/;
+  const MN_HOSTPORT = /^[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?:\d{1,5}$/;
+
+  function mnBalanced(expr) {
+    let d = 0;
+    let b = 0;
+    let q = null;
+    for (let i = 0; i < expr.length; i++) {
+      const c = expr[i];
+      if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+      if (c === '"' || c === "'" || c === '`') q = c;
+      else if (c === '(') d++;
+      else if (c === ')') d--;
+      else if (c === '[') b++;
+      else if (c === ']') b--;
+      if (d < 0 || b < 0) return false;
+    }
+    return d === 0 && b === 0 && !q;
+  }
+
+  function mnYamlHead(file, out, what) {
+    const add = (level, name, detail, ln) => out.push({ file: file.path, level, name, detail, ...(ln ? { line: ln } : {}) });
+    const { value: v, errors } = parseYaml(textOf(file));
+    for (const e of errors) add('error', 'YAML syntax', e.msg, e.line);
+    if (errors.length) return { add, v: null };
+    if (!isObj(v)) { add('error', 'YAML syntax', `${what} must be a mapping of keys.`); return { add, v: null }; }
+    add('pass', 'YAML syntax', 'The file reads as valid YAML.');
+    return { add, v };
+  }
+
+  function mnSecretScan(node, add, trail) {
+    if (!isObj(node)) {
+      if (isArr(node)) node.forEach((x) => mnSecretScan(x, add, trail));
+      return;
+    }
+    for (const [k, val] of Object.entries(node)) {
+      if (k === '__line' || k === '__lines') continue;
+      if (typeof val === 'string' && MN_SECRET_KEYS.test(k) && !PLACEHOLDER.test(val) && val.length > 0) add('error', 'No secret written in the file', `"${k}" holds a value. Anyone who can read the file can use it. Use the _file form (like ${k}_file: /path) so the secret is read from a file kept out of Git.`, keyLine(node, k));
+      else if (isObj(val) || isArr(val)) mnSecretScan(val, add, trail.concat(k));
+    }
+  }
+
+  function checkPromConfig(file, files, out) {
+    const { add, v } = mnYamlHead(file, out, 'prometheus.yml');
+    if (!v) return null;
+    const known = new Set(['global', 'alerting', 'rule_files', 'scrape_configs', 'remote_write', 'remote_read', 'storage', 'tracing', 'scrape_config_files', 'otlp', 'runtime', '__line', '__lines']);
+    for (const k of Object.keys(v)) if (!known.has(k)) add('error', 'Field name is known', `"${k}" is not a prometheus.yml field. Prometheus refuses unknown keys. Check the spelling.`, keyLine(v, k));
+    const g = isObj(v.global) ? v.global : {};
+    for (const k of ['scrape_interval', 'evaluation_interval', 'scrape_timeout']) {
+      if (g[k] !== undefined && !MN_DUR.test(strOf(g[k]))) add('error', 'Times are written right', `${k} "${strOf(g[k])}" is not a time. Write it like 15s or 1m.`, keyLine(g, k));
+    }
+    if (g.scrape_interval !== undefined && MN_DUR.test(strOf(g.scrape_interval))) {
+      const m = /^(\d+)(ms|s|m|h)$/.exec(strOf(g.scrape_interval));
+      const secs = m ? Number(m[1]) * { ms: 0.001, s: 1, m: 60, h: 3600 }[m[2]] : 15;
+      if (secs < 5) add('warn', 'Collect interval is sensible', `Collecting every ${g.scrape_interval} uses a lot of disk and CPU. 15s to 1m is usual.`, keyLine(g, 'scrape_interval'));
+      else if (secs > 120) add('warn', 'Collect interval is sensible', `Collecting every ${g.scrape_interval} is slower than 2 minutes. Prometheus then treats a target as stale and graphs get gaps.`, keyLine(g, 'scrape_interval'));
+      else add('pass', 'Collect interval is sensible', `Collects every ${g.scrape_interval}.`, keyLine(g, 'scrape_interval'));
+    }
+    // scrape jobs
+    const jobs = isArr(v.scrape_configs) ? v.scrape_configs : [];
+    if (!jobs.length) add('error', 'Has scrape_configs', 'There are no jobs, so Prometheus would collect nothing.', lineOf(v));
+    const names = new Set();
+    let targets = 0;
+    for (const j of jobs) {
+      if (!isObj(j)) continue;
+      const jn = strOf(j.job_name);
+      if (!jn) { add('error', 'Job has a name', 'A job needs "job_name:".', lineOf(j)); continue; }
+      if (names.has(jn)) add('error', 'Job names are unique', `Two jobs are called "${jn}". Prometheus stops with "found multiple scrape configs with job name".`, keyLine(j, 'job_name'));
+      names.add(jn);
+      const hasSd = Object.keys(j).some((k) => /_sd_configs$/.test(k) || k === 'static_configs' || k === 'file_sd_configs');
+      if (!hasSd) add('warn', 'Job has targets', `Job "${jn}" has no static_configs or service discovery, so it collects from nothing.`, keyLine(j, 'job_name'));
+      for (const sc of isArr(j.static_configs) ? j.static_configs : []) {
+        for (const t of isArr(sc && sc.targets) ? sc.targets : []) {
+          targets++;
+          const s = strOf(t);
+          if (/^https?:\/\//.test(s)) add('error', 'Targets are host:port', `"${s}" has a scheme. Write only host:port, and set scheme: on the job if you need https.`, keyLine(sc, 'targets'));
+          else if (/\//.test(s)) add('error', 'Targets are host:port', `"${s}" has a path. Write only host:port, and set metrics_path: on the job.`, keyLine(sc, 'targets'));
+          else if (!MN_HOSTPORT.test(s)) add('warn', 'Targets are host:port', `"${s}" is not host:port. A target without a port uses 80 (http) or 443 (https), which is rarely what you want.`, keyLine(sc, 'targets'));
+        }
+      }
+      if (j.metrics_path !== undefined && !/^\//.test(strOf(j.metrics_path))) add('error', 'Metrics path starts with /', `metrics_path "${strOf(j.metrics_path)}" must start with /.`, keyLine(j, 'metrics_path'));
+      for (const rc of isArr(j.relabel_configs) ? j.relabel_configs : []) {
+        if (isObj(rc) && rc.action === 'replace' && !rc.target_label) add('error', 'Relabel rule is complete', 'A "replace" rule needs "target_label:".', lineOf(rc));
+      }
+    }
+    if (jobs.length && names.size === jobs.length) add('pass', 'Job names are unique', `${jobs.length} job${jobs.length === 1 ? '' : 's'}, each with its own name.`, keyLine(v, 'scrape_configs'));
+    if (targets) add('pass', 'Targets are host:port', `${targets} fixed target${targets === 1 ? '' : 's'} checked.`, keyLine(v, 'scrape_configs'));
+    // alerting
+    const am = v.alerting && v.alerting.alertmanagers;
+    if (v.rule_files && !am) add('warn', 'Alerts have somewhere to go', 'Rules are loaded but no Alertmanager is set. Alerts fire in Prometheus but nobody is told.', keyLine(v, 'rule_files'));
+    else if (v.rule_files && am) add('pass', 'Alerts have somewhere to go', 'Rules are sent to an Alertmanager.', keyLine(v, 'alerting'));
+    if (!v.rule_files) add('info', 'Has alert rules', 'No rule_files. That is fine for graphs only. Add rules to be told when something breaks.', lineOf(v));
+    for (const t of isArr(am) ? am : []) for (const sc of isArr(t && t.static_configs) ? t.static_configs : []) for (const x of isArr(sc && sc.targets) ? sc.targets : []) if (!MN_HOSTPORT.test(strOf(x))) add('error', 'Alertmanager address is host:port', `"${strOf(x)}" is not host:port, like alertmanager:9093.`, keyLine(sc, 'targets'));
+    mnSecretScan(v, add, []);
+    return { v, jobs, names };
+  }
+
+  function dryPromConfig(c) {
+    const L = [line('$ promtool check config prometheus.yml', 'cmd')];
+    const g = isObj(c.v.global) ? c.v.global : {};
+    L.push(line(`# Would collect every ${strOf(g.scrape_interval) || '1m (the default)'} and check rules every ${strOf(g.evaluation_interval) || '1m (the default)'}.`, 'why'));
+    for (const j of c.jobs) {
+      if (!isObj(j)) continue;
+      const t = [];
+      for (const sc of isArr(j.static_configs) ? j.static_configs : []) for (const x of isArr(sc && sc.targets) ? sc.targets : []) t.push(strOf(x));
+      const sd = Object.keys(j).filter((k) => /_sd_configs$/.test(k)).map((k) => k.replace('_sd_configs', ''));
+      L.push(line(`job "${strOf(j.job_name)}": ${t.length ? t.map((x) => `http://${x}${strOf(j.metrics_path) || '/metrics'}`).join(', ') : sd.length ? `finds targets by itself (${sd.join(', ')} discovery)` : '(no targets)'}`, 'out'));
+    }
+    L.push(line('SUCCESS: the file loads. (Stanza cannot know if the targets are really up.)', 'ok'));
+    return L;
+  }
+
+  function checkPromRules(file, out) {
+    const { add, v } = mnYamlHead(file, out, 'A rules file');
+    if (!v) return null;
+    const groups = isArr(v.groups) ? v.groups : [];
+    if (!groups.length) { add('error', 'Has groups', 'A rules file needs a "groups:" list.', lineOf(v)); return null; }
+    for (const k of Object.keys(v)) if (!['groups', '__line', '__lines'].includes(k)) add('error', 'Field name is known', `"${k}" is not allowed at the top of a rules file. Only "groups:" is.`, keyLine(v, k));
+    const seen = new Set();
+    const list = [];
+    for (const g of groups) {
+      if (!isObj(g)) continue;
+      if (!g.name) add('error', 'Group has a name', 'A group needs "name:".', lineOf(g));
+      else if (seen.has(strOf(g.name))) add('error', 'Group names are unique', `Two groups are called "${strOf(g.name)}" in this file.`, keyLine(g, 'name'));
+      seen.add(strOf(g.name));
+      for (const r of isArr(g.rules) ? g.rules : []) {
+        if (!isObj(r)) continue;
+        const nm = strOf(r.alert || r.record);
+        list.push({ g: strOf(g.name), r, nm });
+        if (!r.alert && !r.record) { add('error', 'Rule has a name', 'A rule needs "alert:" or "record:".', lineOf(r)); continue; }
+        if (r.alert && r.record) add('error', 'Rule is one kind', `"${nm}" has both alert and record.`, lineOf(r));
+        if (!r.expr) { add('error', 'Rule has expr', `"${nm}" has no "expr:", the question to ask.`, lineOf(r)); continue; }
+        const ex = strOf(r.expr);
+        if (!mnBalanced(ex)) add('error', 'Expression brackets match', `"${nm}": the brackets or quotes in expr are not balanced, so promtool says "parse error".`, keyLine(r, 'expr'));
+        if (/\brate\(\s*[A-Za-z_:][\w:]*(\{[^}]*\})?\s*\)/.test(ex)) add('error', 'rate() has a time range', `"${nm}": rate() needs a range like [5m]. Write rate(metric[5m]).`, keyLine(r, 'expr'));
+        if (/\bhistogram_quantile\(/.test(ex) && !/\ble\b/.test(ex) && !/_bucket/.test(ex)) add('warn', 'Quantile uses buckets', `"${nm}": histogram_quantile needs a _bucket metric, and "le" kept in the sum by (...).`, keyLine(r, 'expr'));
+        if (r.alert) {
+          if (r.for === undefined) add('warn', 'Alert waits before firing', `"${nm}" has no "for:", so one bad moment fires it. Add for: 5m or similar.`, keyLine(r, 'alert'));
+          else if (!MN_DUR.test(strOf(r.for))) add('error', 'Times are written right', `"${nm}": for "${strOf(r.for)}" is not a time. Write 5m or 1h.`, keyLine(r, 'for'));
+          const lab = isObj(r.labels) ? r.labels : {};
+          if (!lab.severity) add('warn', 'Alert has a severity', `"${nm}" has no severity label, so Alertmanager cannot treat urgent and minor alerts differently.`, keyLine(r, 'alert'));
+          else if (!/^(critical|warning|info|page|ticket)$/.test(strOf(lab.severity))) add('info', 'Severity is a common word', `"${nm}": severity "${strOf(lab.severity)}". critical, warning and info are the usual ones, and routes match on them.`, keyLine(lab, 'severity'));
+          const an = isObj(r.annotations) ? r.annotations : {};
+          if (!an.summary && !an.description) add('warn', 'Alert explains itself', `"${nm}" has no summary or description, so the message will only show its name.`, keyLine(r, 'alert'));
+          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(nm)) add('error', 'Alert name is valid', `"${nm}" has characters Prometheus does not allow. Use letters, digits and _.`, keyLine(r, 'alert'));
+        }
+      }
+    }
+    const alerts = list.filter((x) => x.r.alert);
+    const dupAl = alerts.map((x) => x.nm).filter((n, i, a) => a.indexOf(n) !== i);
+    if (dupAl.length) add('warn', 'Alert names are distinct', `"${dupAl[0]}" is used more than once. That is allowed, but their messages will look the same.`, lineOf(v));
+    if (alerts.length) add('pass', 'Rules are complete', `${alerts.length} alert rule${alerts.length === 1 ? '' : 's'} read.`, keyLine(v, 'groups'));
+    return { v, list };
+  }
+
+  function dryPromRules(r) {
+    const L = [line('$ promtool check rules rules/alerts.yml', 'cmd')];
+    for (const x of r.list) {
+      if (x.r.alert) L.push(line(`alert ${x.nm}: fires when  ${strOf(x.r.expr).replace(/\s+/g, ' ').slice(0, 90)}  stays true for ${strOf(x.r.for) || '0s'}  [${strOf(x.r.labels && x.r.labels.severity) || 'no severity'}]`, 'out'));
+      else L.push(line(`record ${x.nm}: stores the result of the expression as a new metric`, 'out'));
+    }
+    L.push(line(`SUCCESS: ${r.list.length} rules found. (Stanza reads the structure. promtool also checks the metric names and functions.)`, 'ok'));
+    return L;
+  }
+
+  function checkAlertmanager(file, out) {
+    const { add, v } = mnYamlHead(file, out, 'alertmanager.yml');
+    if (!v) return null;
+    const known = new Set(['global', 'route', 'receivers', 'inhibit_rules', 'time_intervals', 'mute_time_intervals', 'templates', '__line', '__lines']);
+    for (const k of Object.keys(v)) if (!known.has(k)) add('error', 'Field name is known', `"${k}" is not an alertmanager.yml field. Check the spelling.`, keyLine(v, k));
+    const recv = isArr(v.receivers) ? v.receivers : [];
+    const names = new Set(recv.filter(isObj).map((r) => strOf(r.name)));
+    if (!recv.length) add('error', 'Has receivers', 'No "receivers:", so there is nobody to tell.', lineOf(v));
+    if (names.size !== recv.length) add('error', 'Receiver names are unique', 'Two receivers have the same name.', keyLine(v, 'receivers'));
+    if (!isObj(v.route)) add('error', 'Has a route', 'A "route:" with a default receiver is required.', lineOf(v));
+    else {
+      const walk = (r, top) => {
+        if (!isObj(r)) return;
+        if (top && !r.receiver) add('error', 'Route has a receiver', 'The top route needs "receiver:".', lineOf(r));
+        if (r.receiver && !names.has(strOf(r.receiver))) add('error', 'Receiver exists', `The route sends to "${strOf(r.receiver)}", but no receiver has that name. Alertmanager refuses to start.`, keyLine(r, 'receiver'));
+        for (const k of ['group_wait', 'group_interval', 'repeat_interval']) if (r[k] !== undefined && !MN_DUR.test(strOf(r[k]))) add('error', 'Times are written right', `${k} "${strOf(r[k])}" is not a time. Write 30s, 5m or 4h.`, keyLine(r, k));
+        for (const c of isArr(r.routes) ? r.routes : []) walk(c, false);
+      };
+      walk(v.route, true);
+      if (!v.route.group_by) add('warn', 'Alerts are bundled', 'No group_by, so every alert is its own message. Add group_by: [alertname, job] to bundle them.', keyLine(v, 'route'));
+      else add('pass', 'Alerts are bundled', 'group_by is set, so related alerts arrive in one message.', keyLine(v.route, 'group_by'));
+      const ri = v.route.repeat_interval;
+      if (ri !== undefined && /^(\d+)(s|m)$/.test(strOf(ri)) && (/^(\d+)s$/.test(strOf(ri)) || Number(/^(\d+)/.exec(strOf(ri))[1]) < 30)) add('warn', 'Reminders are not too frequent', `Repeating every ${strOf(ri)} will flood people. 1h to 12h is usual.`, keyLine(v.route, 'repeat_interval'));
+    }
+    mnSecretScan({ global: v.global, receivers: v.receivers }, add, []);
+    if (JSON.stringify(v).includes('hooks.slack.com') && !/api_url_file/.test(textOf(file))) add('error', 'No secret written in the file', 'A Slack webhook address is written in the file. It works like a password. Use api_url_file: instead.');
+    if (isObj(v.global) && v.global.smtp_smarthost && !v.global.smtp_require_tls && v.global.smtp_require_tls !== undefined) add('warn', 'Mail uses TLS', 'smtp_require_tls is false, so mail may travel unencrypted.', keyLine(v.global, 'smtp_require_tls'));
+    for (const ir of isArr(v.inhibit_rules) ? v.inhibit_rules : []) if (isObj(ir) && !isArr(ir.equal)) add('warn', 'Inhibit rule has equal', 'Without "equal:", ANY critical alert hides ALL warnings, even unrelated ones.', lineOf(ir));
+    return { v, recv };
+  }
+
+  function dryAlertmanager(a) {
+    const L = [line('$ amtool check-config alertmanager.yml', 'cmd')];
+    const r = a.v.route || {};
+    L.push(line(`# Default receiver: ${strOf(r.receiver)}. Alerts are bundled by [${isArr(r.group_by) ? r.group_by.map(strOf).join(', ') : 'nothing'}].`, 'why'));
+    for (const x of a.recv) {
+      if (!isObj(x)) continue;
+      const kinds = Object.keys(x).filter((k) => /_configs$/.test(k)).map((k) => k.replace('_configs', ''));
+      L.push(line(`receiver ${strOf(x.name)}: ${kinds.join(', ') || 'no channel set (messages go nowhere)'}`, 'out'));
+    }
+    L.push(line(`Waits ${strOf(r.group_wait) || '30s'} for the first message, then reminds every ${strOf(r.repeat_interval) || '4h'}.`, 'out'));
+    L.push(line('SUCCESS: the file loads. (Stanza cannot test that a message really arrives.)', 'ok'));
+    return L;
+  }
+
+  function checkGrafanaProv(file, out) {
+    const { add, v } = mnYamlHead(file, out, 'A Grafana provisioning file');
+    if (!v) return;
+    if (v.apiVersion !== 1) add('error', 'apiVersion is 1', 'Provisioning files must start with apiVersion: 1.', keyLine(v, 'apiVersion'));
+    for (const d of isArr(v.datasources) ? v.datasources : []) {
+      if (!isObj(d)) continue;
+      if (!d.name) add('error', 'Data source has a name', 'A data source needs "name:".', lineOf(d));
+      if (!d.type) add('error', 'Data source has a type', 'A data source needs "type:", such as prometheus.', lineOf(d));
+      if (!d.url) add('error', 'Data source has a url', 'A data source needs "url:".', lineOf(d));
+      else if (/^https?:\/\/(localhost|127\.0\.0\.1)/.test(strOf(d.url))) add('warn', 'URL works from Grafana', 'localhost means the Grafana container itself. In Docker use the service name, like http://prometheus:9090.', keyLine(d, 'url'));
+      else add('pass', 'Data source has a url', `Reads from ${strOf(d.url)}.`, keyLine(d, 'url'));
+      if (d.access === 'direct') add('warn', 'Grafana, not the browser, connects', 'access: direct makes every viewer’s browser contact the data source. Use access: proxy.', keyLine(d, 'access'));
+      if (d.basicAuthPassword || (isObj(d.secureJsonData) && Object.keys(d.secureJsonData).some((k) => !PLACEHOLDER.test(strOf(d.secureJsonData[k]))))) add('error', 'No secret written in the file', 'A password or token is written in this file. Use an environment variable like $__env{PROM_PASSWORD}.', lineOf(d));
+      if (d.editable === true) add('info', 'File is the truth', 'editable: true lets people change this in the web page, and the change is lost or fights with the file. editable: false is safer.', keyLine(d, 'editable'));
+    }
+    for (const p of isArr(v.providers) ? v.providers : []) {
+      if (!isObj(p)) continue;
+      if (!isObj(p.options) || !p.options.path) add('error', 'Provider has a path', 'A dashboard provider needs options: path:, where the JSON files are.', lineOf(p));
+      else add('pass', 'Provider has a path', `Loads dashboards from ${strOf(p.options.path)}.`, keyLine(p.options, 'path'));
+    }
+  }
+
+  function checkGrafanaJson(file, out) {
+    const add = (level, name, detail, ln) => out.push({ file: file.path, level, name, detail, ...(ln ? { line: ln } : {}) });
+    let d;
+    try { d = JSON.parse(textOf(file)); } catch (e) { add('error', 'JSON syntax', `Not valid JSON: ${e.message}`); return; }
+    if (!isObj(d)) { add('error', 'JSON syntax', 'A dashboard is one JSON object.'); return; }
+    add('pass', 'JSON syntax', 'The file reads as valid JSON.');
+    if (!d.title) add('error', 'Dashboard has a title', 'A dashboard needs "title".');
+    if (!d.uid) add('warn', 'Dashboard has a uid', 'Without a "uid", links to this dashboard change each time it is loaded.');
+    if (d.id !== undefined && d.id !== null) add('warn', 'No database id', 'The "id" field belongs to one Grafana’s database. Set it to null in files you share.');
+    const panels = isArr(d.panels) ? d.panels : [];
+    if (!panels.length) add('warn', 'Has panels', 'There are no panels, so the dashboard is empty.');
+    const ids = new Set();
+    for (const p of panels) {
+      if (!isObj(p)) continue;
+      if (ids.has(p.id)) add('error', 'Panel ids are unique', `Two panels have id ${p.id}.`);
+      ids.add(p.id);
+      if (!p.type) add('error', 'Panel has a type', `Panel "${strOf(p.title)}" has no "type".`);
+      if (!isObj(p.gridPos)) add('warn', 'Panel has a position', `Panel "${strOf(p.title)}" has no gridPos, so Grafana places it by guess.`);
+      else if (p.gridPos.w > 24) add('error', 'Panel fits the grid', `Panel "${strOf(p.title)}" is ${p.gridPos.w} wide. The grid is 24 wide.`);
+      for (const t of isArr(p.targets) ? p.targets : []) if (isObj(t) && typeof t.expr === 'string' && !mnBalanced(t.expr)) add('error', 'Query brackets match', `Panel "${strOf(p.title)}": the brackets in a query are not balanced.`);
+      if (isObj(p.datasource) && typeof p.datasource.uid === 'string' && /^[A-Za-z0-9]{8,14}$/.test(p.datasource.uid) && !/^\$/.test(p.datasource.uid) && !/prometheus/i.test(p.datasource.uid)) add('info', 'Data source is portable', `Panel "${strOf(p.title)}" points at a data source id (${p.datasource.uid}) that exists only in one Grafana. Use a variable like \${DS_PROMETHEUS}.`);
+    }
+    if (panels.length && ids.size === panels.length) add('pass', 'Panels are complete', `${panels.length} panel${panels.length === 1 ? '' : 's'} read.`);
+  }
+
+  /* ---------------------------------------------------------------- *
    *  Entry point
    * ---------------------------------------------------------------- */
 
@@ -2843,6 +3539,31 @@ const Tester = (() => {
         } else if (/(^|\/)\.github\/dependabot\.ya?ml$/.test(p)) {
           const d = checkDependabot(f, checks);
           if (d) runs.push({ title: 'What Dependabot would do', note: 'Simulated: describes what Dependabot would watch.', lines: dryDependabot(d) });
+        } else if (b === 'Chart.yaml') {
+          const c = checkHelmChartFile(f, files, checks);
+          if (c) runs.push({ title: `What Helm would do: chart ${strOf(c.v.name)}`.trim(), note: 'Simulated: shows which templates Helm would turn into objects with the default values. Nothing contacts a cluster.', lines: dryHelmChart(c, files) });
+        } else if (isHelmTemplatePath(p)) {
+          checkHelmTemplate(f, files, checks);
+        } else if (isHelmValuesPath(p) && !ksIsManifest(textOf(f))) {
+          checkHelmValues(f, files, checks);
+        } else if (isKustomizationPath(p)) {
+          const k = checkKustomization(f, files, checks);
+          if (k) runs.push({ title: `What Kustomize would build: ${k.dir || '.'}`, note: 'Simulated: lists what kubectl kustomize would print. Nothing contacts a cluster.', lines: dryKustomize(k, files) });
+        } else if (mnKind(p, textOf(f))) {
+          const mk = mnKind(p, textOf(f));
+          if (mk === 'promconfig') {
+            const c = checkPromConfig(f, files, checks);
+            if (c) runs.push({ title: 'What Prometheus would do', note: 'Simulated: shows what promtool check config and Prometheus would load. Nothing is contacted.', lines: dryPromConfig(c) });
+          } else if (mk === 'promrules') {
+            const r = checkPromRules(f, checks);
+            if (r) runs.push({ title: 'What the rules would do', note: 'Simulated: lists each rule the way promtool would read it.', lines: dryPromRules(r) });
+          } else if (mk === 'alertmanager') {
+            const a = checkAlertmanager(f, checks);
+            if (a) runs.push({ title: 'What Alertmanager would do', note: 'Simulated: shows who would be told. No message is sent.', lines: dryAlertmanager(a) });
+          } else if (mk === 'grafanaprov') checkGrafanaProv(f, checks);
+          else checkGrafanaJson(f, checks);
+        } else if (isPatchPath(p) && /^kind:\s*\S/m.test(textOf(f))) {
+          checkKubePatch(f, checks);
         } else if (/\.ya?ml$/.test(p) && /^apiVersion:\s*argoproj\.io\//m.test(textOf(f))) {
           for (const r of checkArgo(f, checks)) runs.push({ title: `What Argo CD would do: ${r.kind} ${strOf(r.v.metadata && r.v.metadata.name)}`.trim(), note: 'Simulated: describes what Argo CD would do with this file. Nothing contacts a cluster.', lines: dryArgo(r) });
         } else if (/\.ya?ml$/.test(p) && ksIsManifest(textOf(f))) {

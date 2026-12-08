@@ -1,0 +1,11 @@
+{
+  "name": "stanza",
+  "private": true,
+  "description": "Stanza: DevOps config generator. No build step; this file only installs the test tools.",
+  "scripts": {
+    "test": "node tests/tester_test.js && python3 tests/site_test.py && python3 tests/a11y.py"
+  },
+  "devDependencies": {
+    "axe-core": "4.10.2"
+  }
+}

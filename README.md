@@ -4,22 +4,26 @@ Stanza is a no-backend web app that writes DevOps configuration files for you. P
 
 ## What is included
 
-**Ansible**
-- Generators: inventory, ad-hoc commands, playbooks and roles.
-- Reference pages: commands, modules and playbook concepts, each with a "?" breakdown of every example.
+Each suite has generators (forms that write files, with a note beside every line) and reference pages (plain-English explanations with a "?" breakdown of every example).
 
-**Terraform**
-- Generators: provider setup, security groups, EC2 instances and S3 buckets.
-- Reference pages: commands, the HCL language and common AWS resources.
+| Suite | Generators | Reference pages |
+|---|---|---|
+| Ansible | inventory, ad-hoc commands, playbooks, roles | commands, modules, concepts |
+| Terraform | provider, security groups, EC2, S3 | commands, HCL language, AWS resources |
+| Jenkins | pipelines, multibranch, matrix, deploy, shared library, server and agent setup | concepts, steps, variables, plugins, errors, admin and CLI |
+| GitHub Actions | CI, matrix, Docker, release, deploy, schedule, security | concepts and more |
+| Argo CD | install, repository, project, application, ApplicationSet | concepts, fields, statuses |
+| Docker | Dockerfiles for Python, Django, Node.js, static sites, front-end builds, Go and Java, plus Compose | commands and more |
+| Kubernetes | Deployment, Service, Ingress, ConfigMap and Secret script, autoscaling, Namespace, CronJob | concepts, commands, and more |
+| Helm | a full chart, a values file per environment | concepts, commands, template syntax, errors |
+| Kustomize | base, overlay per environment | concepts, commands, kustomization.yaml fields, errors |
+| Monitoring | prometheus.yml, alert rules, Alertmanager, Grafana data source and dashboard, a full Docker Compose stack | concepts, PromQL, config fields, errors |
 
-**Jenkins**
-- Generators: build-and-test pipeline, multibranch pipeline, test matrix, deploy pipeline (Docker image and SSH, passwords kept in Jenkins credentials), shared library starter, Jenkins server setup (Docker, plugins, Configuration as Code) and build-agent setup (SSH or Docker). Pipelines are Groovy `Jenkinsfile`s.
-- Reference pages: concepts, steps, variables, plugins, errors in plain English, and admin and CLI.
-- Reference pages: pipeline concepts and steps.
+**Check my file.** Paste or open a file and Stanza checks it (syntax, missing pieces, risky settings), shows a simulated dry run, and can **Explain** it: each line is matched with the notes Stanza writes for its own files. Matches by name are marked as guesses. Nothing is uploaded.
 
-**Planned**
-- Docker: Dockerfiles for Python, Django, Node.js, static sites, Go and Java, plus Compose.
-- Kubernetes: Deployment and Service, Service, Ingress, ConfigMap and Secret script, autoscaling, Namespace, CronJob. The checker reads manifests too.
+**Study notes.** Every generator has a Study notes button that downloads a Markdown sheet: your choices, each file with a line-by-line table, the commands and flags, and a few questions to test yourself. Convert it to PDF with any Markdown tool.
+
+**Works offline.** After the first visit a service worker saves the app, and browsers that support it can install Stanza as an app. It stores only Stanza's own files.
 
 ## Running it
 
@@ -37,18 +41,23 @@ Nothing is uploaded. Everything runs in the browser with plain HTML, CSS and Jav
 | `index.html` | The page structure. |
 | `style.css` | Layout, colours (Frost and Midnight themes) and responsive rules. |
 | `app.js` | Routing, the form, the file tabs, the notes and the reference pages. |
-| `tools.js` | The Ansible generators and the list of tools shown in the menu. |
+| `tools.js` | The Ansible generators and the list of suites and tools shown in the menu. |
 | `terraform.js` | The Terraform generators. |
 | `jenkins.js` | The Jenkins pipeline generators (Jenkinsfile). |
 | `jenkins-more.js` | Multibranch, matrix, library, server setup and agent generators. |
 | `commands.js`, `modules.js`, `concepts.js` | Ansible reference data. |
 | `tf-commands.js`, `tf-concepts.js`, `tf-resources.js` | Terraform reference data. |
 | `jk-ref.js`, `jk-ref2.js` | Jenkins reference data. |
+| `gha.js`, `argocd.js`, `docker.js`, `kubernetes.js`, `helm.js`, `kustomize.js`, `monitoring.js` | The other generators. The matching `*-ref.js` files hold their reference pages. |
+| `tester.js` | The checker and the simulated dry runs. |
+| `study.js`, `explain.js` | Study-notes download and "Explain my config". |
+| `sw.js`, `manifest.webmanifest` | Offline support and installability. |
 | `zip.js` | Builds the downloadable zip without any library. |
 | `brand/`, `fonts/` | Logos, icons and bundled fonts, so the page works offline. |
-| `tests/` | Browser tests (Playwright) and an accessibility check (axe-core). |
+| `tests/` | Checker tests, browser tests (Playwright), an offline test and an accessibility check (axe-core). See `tests/README.md`. The same tests run in GitHub Actions. |
 
 ## Notes
 
 - The reference examples were checked against real tools: `ansible-core` 2.22, OpenTofu 1.9.1 (a stand-in for Terraform) and a Groovy parser for the Jenkinsfiles. AWS resource arguments were checked against the AWS provider documentation. Nothing was applied to a real AWS account.
-- Ansible, Terraform and Docker are trademarks of their owners (Red Hat, HashiCorp and Docker, Inc.). Stanza is an independent project and is not affiliated with them.
+- Generated files were linted with shellcheck, hadolint, actionlint, kubeconform, kustomize, promtool, amtool and `docker compose config`. Helm charts were rendered with a stand-in template engine, and CI runs the real `helm lint` and `helm template`. Nothing was run on a real cluster, engine or AWS account. Image and action versions age, so look up current ones before a real deployment.
+- Product names are trademarks of their owners (Red Hat, HashiCorp, the Jenkins project, GitHub, Docker, Inc., The Linux Foundation, the CNCF projects Argo, Helm and Prometheus, and Grafana Labs). Stanza is an independent project and is not affiliated with them.

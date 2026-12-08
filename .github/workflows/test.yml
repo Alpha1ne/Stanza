@@ -1,0 +1,84 @@
+# Runs Stanza's own tests on every push and pull request.
+# Stanza has no build step, so this only checks the site and what it generates.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checker:
+    name: Checker and generated files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run the checker over every generated file
+        run: node tests/tester_test.js
+      - name: Write out every generated file
+        run: node tests/dump_outputs.js "$RUNNER_TEMP/out"
+      - name: Lint Kubernetes manifests with kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          find "$RUNNER_TEMP/out/kubernetes" -name '*.yaml' -print0 | xargs -0 ./kubeconform -strict -summary -kubernetes-version 1.31.0
+      - name: Lint Helm charts (helm lint, then render and validate)
+        run: |
+          for chart in "$RUNNER_TEMP"/out/helm/chart-*/*/; do
+            helm lint "$chart"
+            helm template rel "$chart" | ./kubeconform -strict -summary -kubernetes-version 1.31.0 -
+            helm template rel "$chart" --set ingress.enabled=true --set autoscaling.enabled=true | ./kubeconform -strict -summary -kubernetes-version 1.31.0 -
+          done
+      - name: Build Kustomize project (all overlays)
+        run: |
+          for d in base overlays/dev overlays/staging overlays/prod; do
+            kubectl kustomize "$RUNNER_TEMP/out/kustomize-project/$d" | ./kubeconform -strict -summary -kubernetes-version 1.31.0 -
+          done
+      - name: Check monitoring files with promtool, amtool and docker compose
+        run: |
+          mkdir tools
+          curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.0.1/prometheus-3.0.1.linux-amd64.tar.gz | tar xz -C tools --strip-components=1 prometheus-3.0.1.linux-amd64/promtool
+          curl -sSL https://github.com/prometheus/alertmanager/releases/download/v0.28.0/alertmanager-0.28.0.linux-amd64.tar.gz | tar xz -C tools --strip-components=1 alertmanager-0.28.0.linux-amd64/amtool
+          bash tests/check_monitoring.sh "$RUNNER_TEMP/out" "$PWD/tools"
+      - name: Lint generated shell scripts with shellcheck
+        run: find "$RUNNER_TEMP/out" -name '*.sh' ! -name 'adhoc-command.sh' -print0 | xargs -0 shellcheck -s bash -S warning
+      - name: Lint generated Dockerfiles with hadolint
+        run: |
+          curl -sSL -o hadolint https://github.com/hadolint/hadolint/releases/latest/download/hadolint-Linux-x86_64
+          chmod +x hadolint
+          find "$RUNNER_TEMP/out/docker" -name Dockerfile -print0 | xargs -0 ./hadolint --ignore DL3008 --ignore DL3013 --ignore DL3059 --ignore DL3066 --failure-threshold warning
+      - name: Lint generated workflows with actionlint
+        run: |
+          bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          find "$RUNNER_TEMP/out/actions" -path '*workflows*' -name '*.yml' -print0 | xargs -0 ./actionlint -ignore 'SC2029'
+
+  site:
+    name: Pages in a real browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: pip install playwright && playwright install --with-deps chromium
+      - name: Open every page (desktop and phone width)
+        run: python3 tests/site_test.py
+      - name: Offline, install and learning features
+        run: python3 tests/pwa_test.py
+      - name: Jenkins checks
+        run: python3 tests/jk_test.py
+      - name: Accessibility (axe), dark and light
+        run: python3 tests/a11y.py

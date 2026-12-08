@@ -1710,6 +1710,15 @@ const DOCKER_TOOLS_LIST = DOCKER_ORDER.map((id) => DOCKER_TOOLS_ALL.find((x) => 
 const KUBERNETES_TOOLS_ALL = typeof KUBERNETES_TOOLS !== 'undefined' ? KUBERNETES_TOOLS : require('./kubernetes.js').KUBERNETES_TOOLS;
 const KUBERNETES_ORDER = ['deployment', 'service', 'ingress', 'config', 'hpa', 'namespace', 'cronjob'];
 const KUBERNETES_TOOLS_LIST = KUBERNETES_ORDER.map((id) => KUBERNETES_TOOLS_ALL.find((x) => x.id === id));
+const HELM_TOOLS_ALL = typeof HELM_TOOLS !== 'undefined' ? HELM_TOOLS : require('./helm.js').HELM_TOOLS;
+const HELM_ORDER = ['chart', 'values'];
+const HELM_TOOLS_LIST = HELM_ORDER.map((id) => HELM_TOOLS_ALL.find((x) => x.id === id));
+const KUSTOMIZE_TOOLS_ALL = typeof KUSTOMIZE_TOOLS !== 'undefined' ? KUSTOMIZE_TOOLS : require('./kustomize.js').KUSTOMIZE_TOOLS;
+const KUSTOMIZE_ORDER = ['base', 'overlay'];
+const KUSTOMIZE_TOOLS_LIST = KUSTOMIZE_ORDER.map((id) => KUSTOMIZE_TOOLS_ALL.find((x) => x.id === id));
+const MONITORING_TOOLS_ALL = typeof MONITORING_TOOLS !== 'undefined' ? MONITORING_TOOLS : require('./monitoring.js').MONITORING_TOOLS;
+const MONITORING_ORDER = ['prometheus', 'alerts', 'alertmanager', 'grafana', 'stack'];
+const MONITORING_TOOLS_LIST = MONITORING_ORDER.map((id) => MONITORING_TOOLS_ALL.find((x) => x.id === id));
 const TERRAFORM_TOOLS_LIST = typeof TERRAFORM_TOOLS !== 'undefined' ? TERRAFORM_TOOLS : require('./terraform.js').TERRAFORM_TOOLS;
 
 const SUITES = [
@@ -1798,6 +1807,42 @@ const SUITES = [
       { id: 'commands', label: 'kubectl' },
       { id: 'fields', label: 'Manifest fields' },
       { id: 'statuses', label: 'Statuses' },
+      { id: 'errors', label: 'Errors' },
+    ],
+  },
+  {
+    id: 'helm',
+    label: 'Helm',
+    icon: 'brand/tools/helm.svg',
+    tools: HELM_TOOLS_LIST,
+    references: [
+      { id: 'concepts', label: 'Concepts' },
+      { id: 'commands', label: 'Commands' },
+      { id: 'templates', label: 'Template syntax' },
+      { id: 'errors', label: 'Errors' },
+    ],
+  },
+  {
+    id: 'kustomize',
+    label: 'Kustomize',
+    icon: 'brand/tools/kustomize.svg',
+    tools: KUSTOMIZE_TOOLS_LIST,
+    references: [
+      { id: 'concepts', label: 'Concepts' },
+      { id: 'commands', label: 'Commands' },
+      { id: 'fields', label: 'kustomization.yaml' },
+      { id: 'errors', label: 'Errors' },
+    ],
+  },
+  {
+    id: 'monitoring',
+    label: 'Monitoring',
+    icon: 'brand/tools/monitoring.svg',
+    tools: MONITORING_TOOLS_LIST,
+    references: [
+      { id: 'concepts', label: 'Concepts' },
+      { id: 'promql', label: 'PromQL' },
+      { id: 'fields', label: 'Config fields' },
       { id: 'errors', label: 'Errors' },
     ],
   },
