@@ -19,11 +19,11 @@
 /* Action versions live in ONE place. Each is a major version tag.
    Dependabot (see the Security generator) keeps them current. */
 const GHA_ACTIONS = {
-  checkout: 'actions/checkout@v6',
-  setupNode: 'actions/setup-node@v6',
+  checkout: 'actions/checkout@v7',
+  setupNode: 'actions/setup-node@v7',
   setupPython: 'actions/setup-python@v6',
   setupJava: 'actions/setup-java@v5',
-  setupGo: 'actions/setup-go@v6',
+  setupGo: 'actions/setup-go@v7',
   upload: 'actions/upload-artifact@v6',
   qemu: 'docker/setup-qemu-action@v4',
   buildx: 'docker/setup-buildx-action@v4',
@@ -31,7 +31,7 @@ const GHA_ACTIONS = {
   meta: 'docker/metadata-action@v6',
   build: 'docker/build-push-action@v7',
   pagesConfig: 'actions/configure-pages@v5',
-  pagesUpload: 'actions/upload-pages-artifact@v4',
+  pagesUpload: 'actions/upload-pages-artifact@v5',
   pagesDeploy: 'actions/deploy-pages@v4',
   codeqlInit: 'github/codeql-action/init@v4',
   codeqlRun: 'github/codeql-action/analyze@v4',
@@ -96,10 +96,10 @@ const verField = (lang, id, label, options, def) => ({
 });
 
 const LANG_VERSION_FIELDS = [
-  verField('node', 'nodeV', 'Node.js version', [['20', '20 (maintenance)'], ['22', '22 (LTS)'], ['24', '24 (current LTS)']], '22'),
-  verField('python', 'pyV', 'Python version', [['3.11', '3.11'], ['3.12', '3.12'], ['3.13', '3.13']], '3.13'),
-  verField('maven', 'javaV', 'Java version', [['17', '17 (LTS)'], ['21', '21 (LTS)']], '21'),
-  verField('go', 'goV', 'Go version', [['1.24', '1.24'], ['1.25', '1.25']], '1.25'),
+  verField('node', 'nodeV', 'Node.js version', [['22', '22 (maintenance LTS)'], ['24', '24 (LTS)'], ['26', '26 (current LTS)']], '24'),
+  verField('python', 'pyV', 'Python version', [['3.12', '3.12'], ['3.13', '3.13'], ['3.14', '3.14']], '3.13'),
+  verField('maven', 'javaV', 'Java version', [['17', '17 (LTS, extended support only)'], ['21', '21 (LTS)'], ['25', '25 (LTS)']], '21'),
+  verField('go', 'goV', 'Go version', [['1.26', '1.26'], ['1.27', '1.27']], '1.27'),
 ];
 
 const verOf = (v) => ({ node: v.nodeV, python: v.pyV, maven: v.javaV, go: v.goV }[v.language]);
@@ -309,10 +309,10 @@ const ghMatrix = {
     {
       legend: 'Versions to test',
       fields: [
-        { id: 'nodeVs', type: 'text', label: 'Node.js versions', hint: 'Separate with commas, such as 20, 22, 24. Up to 6.', default: '20, 22, 24', showIf: { field: 'language', in: ['node'] } },
-        { id: 'pyVs', type: 'text', label: 'Python versions', hint: 'Separate with commas, such as 3.11, 3.12, 3.13. Up to 6.', default: '3.11, 3.12, 3.13', showIf: { field: 'language', in: ['python'] } },
-        { id: 'javaVs', type: 'text', label: 'Java versions', hint: 'Separate with commas, such as 17, 21. Up to 6.', default: '17, 21', showIf: { field: 'language', in: ['maven'] } },
-        { id: 'goVs', type: 'text', label: 'Go versions', hint: 'Separate with commas, such as 1.24, 1.25. Up to 6.', default: '1.24, 1.25', showIf: { field: 'language', in: ['go'] } },
+        { id: 'nodeVs', type: 'text', label: 'Node.js versions', hint: 'Separate with commas, such as 22, 24, 26. Up to 6.', default: '22, 24, 26', showIf: { field: 'language', in: ['node'] } },
+        { id: 'pyVs', type: 'text', label: 'Python versions', hint: 'Separate with commas, such as 3.12, 3.13, 3.14. Up to 6.', default: '3.12, 3.13, 3.14', showIf: { field: 'language', in: ['python'] } },
+        { id: 'javaVs', type: 'text', label: 'Java versions', hint: 'Separate with commas, such as 21, 25. Up to 6.', default: '21, 25', showIf: { field: 'language', in: ['maven'] } },
+        { id: 'goVs', type: 'text', label: 'Go versions', hint: 'Separate with commas, such as 1.26, 1.27. Up to 6.', default: '1.26, 1.27', showIf: { field: 'language', in: ['go'] } },
       ],
     },
     {

@@ -29,9 +29,9 @@ const DK_IMG = {
   go: (v) => `golang:${v}-alpine`,
   mvn: (v) => `maven:3.9-eclipse-temurin-${v}`,
   jre: (v) => `eclipse-temurin:${v}-jre`,
-  nginx: 'nginxinc/nginx-unprivileged:1.28-alpine',
+  nginx: 'nginxinc/nginx-unprivileged:1.30-alpine',
   distroless: 'gcr.io/distroless/static-debian12:nonroot',
-  alpine: 'alpine:3.22',
+  alpine: 'alpine:3.25',
   postgres: 'postgres:17-alpine',
   mysql: 'mysql:8.4',
   mongo: 'mongo:8',
@@ -151,7 +151,7 @@ const dkPython = {
       legend: 'Your app',
       fields: [
         dkNameField('myapp'),
-        dkVer('pyV', 'Python version', [['3.11', '3.11'], ['3.12', '3.12'], ['3.13', '3.13']], '3.13'),
+        dkVer('pyV', 'Python version', [['3.12', '3.12'], ['3.13', '3.13'], ['3.14', '3.14']], '3.13'),
         { id: 'framework', type: 'select', label: 'What kind of app is it?', options: [['flask', 'Flask (served by gunicorn)'], ['fastapi', 'FastAPI (served by uvicorn)'], ['script', 'A plain script (python file.py)']], default: 'flask' },
         { id: 'module', type: 'text', label: 'Where the app object is', hint: 'File name without .py, a colon, then the variable. For example app:app means "the variable app in app.py".', default: 'app:app', showIf: { field: 'framework', in: ['flask', 'fastapi'] } },
         { id: 'script', type: 'text', label: 'Script to run', hint: 'A .py file in your project, such as main.py.', default: 'main.py', showIf: { field: 'framework', in: ['script'] } },
@@ -257,7 +257,7 @@ const dkDjango = {
       legend: 'Your project',
       fields: [
         dkNameField('mysite'),
-        dkVer('pyV', 'Python version', [['3.11', '3.11'], ['3.12', '3.12'], ['3.13', '3.13']], '3.13'),
+        dkVer('pyV', 'Python version', [['3.12', '3.12'], ['3.13', '3.13'], ['3.14', '3.14']], '3.13'),
         { id: 'project', type: 'text', label: 'Django project name', hint: 'The folder that holds settings.py and wsgi.py (the one next to manage.py is NOT it). For example mysite.', default: 'mysite' },
         dkPortField('8000'),
         { id: 'req', type: 'text', label: 'Requirements file', default: 'requirements.txt', hint: 'Must list Django, gunicorn and (below) whitenoise.' },
@@ -370,7 +370,7 @@ const dkNode = {
       legend: 'Your app',
       fields: [
         dkNameField('mynodeapp'),
-        dkVer('nodeV', 'Node.js version', [['20', '20 (maintenance)'], ['22', '22 (LTS)'], ['24', '24 (LTS)']], '22'),
+        dkVer('nodeV', 'Node.js version', [['22', '22 (maintenance LTS)'], ['24', '24 (LTS)'], ['26', '26 (current LTS)']], '24'),
         { id: 'mode', type: 'select', label: 'How is it started?', options: [['plain', 'Run the files as they are (node server.js)'], ['build', 'Build first, then run the output (TypeScript, NestJS)']], default: 'plain' },
         { id: 'entry', type: 'text', label: 'File that starts the app', hint: 'For a build, the file inside the dist folder, such as dist/main.js.', default: 'server.js' },
         { id: 'buildCmd', type: 'text', label: 'Build command', hint: 'Usually npm run build. It must put the result in a folder named dist, which is where TypeScript and NestJS put it.', default: 'npm run build', showIf: { field: 'mode', in: ['build'] } },
@@ -593,7 +593,7 @@ const dkFrontend = {
       legend: 'Your project',
       fields: [
         dkNameField('myfrontend'),
-        dkVer('nodeV', 'Node.js version (for the build)', [['20', '20 (maintenance)'], ['22', '22 (LTS)'], ['24', '24 (LTS)']], '22'),
+        dkVer('nodeV', 'Node.js version (for the build)', [['22', '22 (maintenance LTS)'], ['24', '24 (LTS)'], ['26', '26 (current LTS)']], '24'),
         { id: 'buildCmd', type: 'text', label: 'Build command', hint: 'Usually npm run build.', default: 'npm run build' },
         { id: 'outDir', type: 'text', label: 'Folder the build creates', hint: 'Vite and Vue: dist. Create React App: build. Angular: dist/your-app/browser.', default: 'dist' },
         dkPortField('8080', 'Where nginx listens inside the container.'),
@@ -673,7 +673,7 @@ const dkGo = {
       legend: 'Your app',
       fields: [
         dkNameField('mygoapp'),
-        dkVer('goV', 'Go version', [['1.24', '1.24'], ['1.25', '1.25']], '1.25'),
+        dkVer('goV', 'Go version', [['1.26', '1.26'], ['1.27', '1.27']], '1.27'),
         { id: 'pkg', type: 'text', label: 'Package to build', hint: 'A single dot (.) if main.go is in the top folder, or a path such as ./cmd/server.', default: '.' },
         dkPortField('8080'),
       ],
@@ -763,7 +763,7 @@ const dkJava = {
       legend: 'Your app',
       fields: [
         dkNameField('myjavaapp'),
-        dkVer('javaV', 'Java version', [['17', '17 (LTS)'], ['21', '21 (LTS)']], '21'),
+        dkVer('javaV', 'Java version', [['17', '17 (LTS, extended support only)'], ['21', '21 (LTS)'], ['25', '25 (LTS)']], '21'),
         dkPortField('8080', 'Spring Boot uses 8080 by default.'),
         { id: 'mem', type: 'select', label: 'How much of the container’s memory may Java use?', options: [['50', '50%'], ['75', '75% (recommended)'], ['85', '85%']], default: '75', hint: 'Java reads the container’s memory limit and keeps this share for its heap. The rest is left for everything else.' },
       ],

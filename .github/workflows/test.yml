@@ -19,8 +19,8 @@ jobs:
     name: Checker and generated files
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Run the checker over every generated file
@@ -30,24 +30,24 @@ jobs:
       - name: Lint Kubernetes manifests with kubeconform
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
-          find "$RUNNER_TEMP/out/kubernetes" -name '*.yaml' -print0 | xargs -0 ./kubeconform -strict -summary -kubernetes-version 1.31.0
+          find "$RUNNER_TEMP/out/kubernetes" -name '*.yaml' -print0 | xargs -0 ./kubeconform -strict -summary -kubernetes-version 1.36.0
       - name: Lint Helm charts (helm lint, then render and validate)
         run: |
           for chart in "$RUNNER_TEMP"/out/helm/chart-*/*/; do
             helm lint "$chart"
-            helm template rel "$chart" | ./kubeconform -strict -summary -kubernetes-version 1.31.0 -
-            helm template rel "$chart" --set ingress.enabled=true --set autoscaling.enabled=true | ./kubeconform -strict -summary -kubernetes-version 1.31.0 -
+            helm template rel "$chart" | ./kubeconform -strict -summary -kubernetes-version 1.36.0 -
+            helm template rel "$chart" --set ingress.enabled=true --set autoscaling.enabled=true | ./kubeconform -strict -summary -kubernetes-version 1.36.0 -
           done
       - name: Build Kustomize project (all overlays)
         run: |
           for d in base overlays/dev overlays/staging overlays/prod; do
-            kubectl kustomize "$RUNNER_TEMP/out/kustomize-project/$d" | ./kubeconform -strict -summary -kubernetes-version 1.31.0 -
+            kubectl kustomize "$RUNNER_TEMP/out/kustomize-project/$d" | ./kubeconform -strict -summary -kubernetes-version 1.36.0 -
           done
       - name: Check monitoring files with promtool, amtool and docker compose
         run: |
           mkdir tools
-          curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.0.1/prometheus-3.0.1.linux-amd64.tar.gz | tar xz -C tools --strip-components=1 prometheus-3.0.1.linux-amd64/promtool
-          curl -sSL https://github.com/prometheus/alertmanager/releases/download/v0.28.0/alertmanager-0.28.0.linux-amd64.tar.gz | tar xz -C tools --strip-components=1 alertmanager-0.28.0.linux-amd64/amtool
+          curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz | tar xz -C tools --strip-components=1 prometheus-3.17.0.linux-amd64/promtool
+          curl -sSL https://github.com/prometheus/alertmanager/releases/download/v0.35.1/alertmanager-0.35.1.linux-amd64.tar.gz | tar xz -C tools --strip-components=1 alertmanager-0.35.1.linux-amd64/amtool
           bash tests/check_monitoring.sh "$RUNNER_TEMP/out" "$PWD/tools"
       - name: Lint generated shell scripts with shellcheck
         run: find "$RUNNER_TEMP/out" -name '*.sh' ! -name 'adhoc-command.sh' -print0 | xargs -0 shellcheck -s bash -S warning
@@ -65,11 +65,11 @@ jobs:
     name: Pages in a real browser
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: npm ci

@@ -2681,6 +2681,7 @@ const Tester = (() => {
         }
       } else if (kind === 'Ingress') {
         if (md && isObj(md.annotations) && md.annotations['kubernetes.io/ingress.class'] !== undefined) add('warn', 'ingressClassName', 'The annotation kubernetes.io/ingress.class is deprecated. Use spec.ingressClassName.', keyLine(md, 'annotations'));
+        else if (spec.ingressClassName === 'nginx') add('info', 'Controller is maintained', 'ingressClassName nginx means ingress-nginx, which was retired in March 2026 and gets no more fixes or security updates. It keeps working, but plan a move to a maintained controller or to Gateway API.', keyLine(spec, 'ingressClassName'));
         else if (!spec.ingressClassName) add('info', 'ingressClassName', 'No ingressClassName. The cluster default controller is used, if one is set.', keyLine(v, 'spec'));
         const rules = isArr(spec.rules) ? spec.rules : [];
         if (!rules.length && !spec.defaultBackend) add('error', 'Has rules', 'No "rules:". Nothing would be routed.', keyLine(v, 'spec'));

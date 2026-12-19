@@ -82,7 +82,7 @@ COPY . .                     # layer 3`,
       },
       {
         id: 'multistage',
-        cmd: `FROM golang:1.25-alpine AS build
+        cmd: `FROM golang:1.27-alpine AS build
 RUN go build -o /out/app .
 
 FROM gcr.io/distroless/static-debian12:nonroot
@@ -338,7 +338,7 @@ const DK_COMMAND_GROUPS = [
     commands: [
       { id: 'build', cmd: 'docker build -t myapp:1.0 .', title: 'Build an image', what: 'Reads the Dockerfile in this folder and builds an image from it.', use: 'After you change the Dockerfile or your code.', parts: [['docker build', 'Build an image.'], ['-t myapp:1.0', 'Name it myapp, with the tag 1.0.'], ['.', 'The build context: this folder.']], tips: ['-f OTHERFILE uses a Dockerfile with a different name.', '--no-cache ignores the layer cache and rebuilds everything.'] },
       { id: 'images', cmd: 'docker images', title: 'List images', what: 'Shows the images stored on this machine, with their size.', use: 'To check a build worked, or to see what is using disk.', parts: [['docker images', 'List the images.']] },
-      { id: 'pull', cmd: 'docker pull nginx:1.28-alpine', title: 'Download an image', what: 'Downloads an image from a registry (Docker Hub by default).', use: 'To fetch it before you need it. docker run does it for you if the image is missing.', parts: [['docker pull', 'Download.'], ['nginx:1.28-alpine', 'Name and tag.']] },
+      { id: 'pull', cmd: 'docker pull nginx:1.30-alpine', title: 'Download an image', what: 'Downloads an image from a registry (Docker Hub by default).', use: 'To fetch it before you need it. docker run does it for you if the image is missing.', parts: [['docker pull', 'Download.'], ['nginx:1.28-alpine', 'Name and tag.']] },
       { id: 'tag', cmd: 'docker tag myapp:1.0 myuser/myapp:1.0', title: 'Give an image another name', what: 'Adds a second name to an image. The image is not copied.', use: 'Before pushing to a registry: the name must start with your registry account.', parts: [['myapp:1.0', 'The existing name.'], ['myuser/myapp:1.0', 'The new name.']] },
       { id: 'push', cmd: 'docker push myuser/myapp:1.0', title: 'Upload an image', what: 'Sends the image to a registry so other machines can pull it.', use: 'To share an image or deploy it somewhere else.', parts: [['docker push', 'Upload.']], tips: ['You must be logged in first: docker login. It asks for the password with a hidden prompt.'], careful: 'Never use docker login -p. The password would show in your shell history.' },
       { id: 'history', cmd: 'docker history myapp:1.0', title: 'See an image’s layers', what: 'Lists every layer with the instruction that made it and its size.', use: 'To find out why an image is big.', parts: [['docker history', 'Show the layers.']] },

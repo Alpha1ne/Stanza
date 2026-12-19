@@ -108,7 +108,7 @@ const hmChart = {
         { id: 'svcPort', type: 'text', label: 'Service port', hint: 'The port other things use. 80 is usual.', default: '80' },
         { id: 'ingress', type: 'check', label: 'Include an Ingress template', default: true, hint: 'A web address that routes to the app. It is OFF in values.yaml until you switch it on.' },
         { id: 'host', type: 'text', label: 'Host name', hint: 'The address visitors type, such as app.example.com.', default: 'app.example.com', showIf: { field: 'ingress', in: [true] } },
-        { id: 'className', type: 'text', label: 'Ingress class', hint: 'Which controller handles it. nginx is common.', default: 'nginx', showIf: { field: 'ingress', in: [true] } },
+        { id: 'className', type: 'text', label: 'Ingress class', hint: 'Which controller handles it. Use your cluster’s class. nginx means ingress-nginx, which was retired in March 2026.', default: 'nginx', showIf: { field: 'ingress', in: [true] } },
       ],
     },
     {

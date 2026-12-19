@@ -30,10 +30,10 @@ const mnInt = (s, lo, hi) => /^\d{1,6}$/.test(String(s).trim()) && Number(s) >= 
 
 // The images the full stack uses. Tags age: raise them from time to time.
 const MN_IMG = {
-  prometheus: 'prom/prometheus:v3.0.1',
-  alertmanager: 'prom/alertmanager:v0.28.0',
-  grafana: 'grafana/grafana:11.4.0',
-  node: 'prom/node-exporter:v1.8.2',
+  prometheus: 'prom/prometheus:v3.17.0',
+  alertmanager: 'prom/alertmanager:v0.35.1',
+  grafana: 'grafana/grafana:13.4.0',
+  node: 'prom/node-exporter:v1.13.1',
 };
 
 function mnFile() {

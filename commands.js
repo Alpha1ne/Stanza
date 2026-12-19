@@ -12,7 +12,7 @@
     tips   (optional) things that trip beginners up
     careful (optional) a warning, shown for commands that change machines
 
-  Everything here was checked against ansible-core 2.22.
+  Everything here was checked against ansible-core 2.22 (which needs Python 3.13 or newer on the machine you run it from).
 */
 
 const WORDS = [

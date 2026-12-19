@@ -328,7 +328,7 @@ const JK_CONCEPT_GROUPS = [
                 axes {
                     axis {
                         name 'VERSION'
-                        values '20', '22'
+                        values '22', '24'
                     }
                 }
                 stages {

@@ -392,7 +392,7 @@ const ksIngress = {
   label: 'Ingress',
   ready: true,
   title: 'Ingress',
-  intro: 'Send web addresses (such as app.example.com) to Services, with optional HTTPS. It needs an ingress controller, such as ingress-nginx, installed in the cluster.',
+  intro: 'Send web addresses (such as app.example.com) to Services, with optional HTTPS. It needs an ingress controller installed in the cluster. Note: ingress-nginx was retired in March 2026 and gets no more fixes. Pick a maintained controller, or look at Gateway API.',
 
   groups: [
     {
@@ -405,7 +405,7 @@ const ksIngress = {
         { id: 'pathType', type: 'select', label: 'Path match', options: [['Prefix', 'Prefix: /shop also matches /shop/cart'], ['Exact', 'Exact: only this path']], default: 'Prefix' },
         { id: 'service', type: 'text', label: 'Service to send it to', hint: 'The name of your Service.', default: 'myapp' },
         { id: 'svcPort', type: 'text', label: 'Service port', hint: 'The Service’s port.', default: '80' },
-        { id: 'class', type: 'text', label: 'Ingress class', hint: 'Which controller handles it. nginx for ingress-nginx; ask your cluster’s admin if unsure.', default: 'nginx' },
+        { id: 'class', type: 'text', label: 'Ingress class', hint: 'Which controller handles it. Use the class of the controller your cluster runs, and ask its admin if unsure. nginx means ingress-nginx, which was retired in March 2026.', default: 'nginx' },
       ],
     },
     {

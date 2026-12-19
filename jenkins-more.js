@@ -288,7 +288,7 @@ const jkMatrix = {
           ],
           default: 'node',
         },
-        { id: 'versions', type: 'text', label: 'Versions to test', hint: 'Separate with commas, up to 8. Examples: Node 20, 22. Python 3.11, 3.12. Java 17, 21.', default: '20, 22' },
+        { id: 'versions', type: 'text', label: 'Versions to test', hint: 'Separate with commas, up to 8. Examples: Node 22, 24. Python 3.12, 3.13. Java 21, 25.', default: '22, 24' },
       ],
     },
     {
@@ -878,10 +878,10 @@ const jkAgent = {
           label: 'Java version to install',
           options: [
             ['openjdk-21-jre-headless', 'Java 21 (Ubuntu 24.04, Debian 13)'],
-            ['openjdk-17-jre-headless', 'Java 17 (Ubuntu 22.04 and older, Debian 12)'],
+            ['openjdk-17-jre-headless', 'Java 17 (only for an older Jenkins: current LTS needs Java 21 or newer)'],
           ],
           default: 'openjdk-21-jre-headless',
-          hint: 'The agent needs a Java the Jenkins server supports.',
+          hint: 'The agent needs a Java the Jenkins server supports. Current Jenkins LTS needs Java 21 or 25.',
           showIf: { field: 'method', in: ['ssh'] },
         },
         { id: 'pubKey', type: 'text', label: 'Public key Jenkins will log in with', hint: 'The one line from the .pub file, such as ssh-ed25519 AAAA... name. Never paste a private key here.', default: '', showIf: { field: 'method', in: ['ssh'] } },

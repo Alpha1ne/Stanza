@@ -54,7 +54,7 @@ jobs:
       {
         id: 'uses',
         cmd: `steps:
-  - uses: actions/checkout@v6
+  - uses: actions/checkout@v7
   - run: ls -la`,
         title: 'run and uses',
         what: 'A step does one of two things. run types a shell command. uses runs a ready-made action.',
@@ -583,7 +583,7 @@ const GHA_ACT_GROUPS = [
     commands: fix([
       {
         id: 'checkout',
-        cmd: `- uses: actions/checkout@v6
+        cmd: `- uses: actions/checkout@v7
   with:
     fetch-depth: 0`,
         title: 'actions/checkout',
@@ -594,7 +594,7 @@ const GHA_ACT_GROUPS = [
       },
       {
         id: 'node',
-        cmd: `- uses: actions/setup-node@v6
+        cmd: `- uses: actions/setup-node@v7
   with:
     node-version: "22"
     cache: npm`,
@@ -629,9 +629,9 @@ const GHA_ACT_GROUPS = [
       },
       {
         id: 'go',
-        cmd: `- uses: actions/setup-go@v6
+        cmd: `- uses: actions/setup-go@v7
   with:
-    go-version: "1.25"`,
+    go-version: "1.27"`,
         title: 'actions/setup-go',
         what: 'Installs Go. It caches modules by itself.',
         use: 'Go projects.',
@@ -748,7 +748,7 @@ const GHA_ACT_GROUPS = [
     commands: fix([
       {
         id: 'pagesup',
-        cmd: `- uses: actions/upload-pages-artifact@v4
+        cmd: `- uses: actions/upload-pages-artifact@v5
   with:
     path: dist`,
         title: 'actions/upload-pages-artifact',
