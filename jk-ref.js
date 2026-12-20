@@ -617,7 +617,7 @@ echo "Run number \${env.BUILD_NUMBER}"`,
         use: 'Around anything that could hang, such as a network call or an approval.',
         parts: [
           ['time: 5', 'How long.'],
-          ['unit: \'MINUTES\'', 'The unit: SECONDS, MINUTES or HOURS.'],
+          ['unit: \'MINUTES\'', 'The unit: NANOSECONDS, MICROSECONDS, MILLISECONDS, SECONDS, MINUTES, HOURS or DAYS. The default is MINUTES.'],
         ],
       },
       {
@@ -628,7 +628,7 @@ echo "Run number \${env.BUILD_NUMBER}"`,
         use: 'To give a service a moment to start before you test it.',
         parts: [
           ['time: 10', 'How long.'],
-          ['unit', 'SECONDS, MINUTES or HOURS. The default is seconds.'],
+          ['unit', 'SECONDS, MINUTES, HOURS or DAYS (and smaller units). The default is seconds.'],
         ],
         tips: ['waitUntil { ... } is better when you can test whether the service is ready, because it stops waiting as soon as it is.'],
       },

@@ -214,6 +214,8 @@ const tfProvider = {
           options: [
             ['>= 1.5.0', '1.5.0 or newer'],
             ['>= 1.9.0', '1.9.0 or newer'],
+            ['>= 1.10.0', '1.10.0 or newer (needed for S3 use_lockfile and ephemeral values)'],
+            ['>= 1.11.0', '1.11.0 or newer (adds write-only arguments)'],
           ],
           default: '>= 1.5.0',
         },
@@ -1130,8 +1132,8 @@ const tfS3 = {
       e.bucketName = 'Use 3 or more lowercase letters, digits and hyphens. Start and end with a letter or digit.';
     } else if (name.length > max) {
       e.bucketName = v.usePrefix ? 'With a random ending the name can be up to 36 characters. Shorten it, or turn the random ending off.' : 'A bucket name can be at most 63 characters.';
-    } else if (/^\d+-\d+-\d+-\d+$/.test(name) || /^xn--|^sthree-|^amzn-s3-demo-|-s3alias$|--ol-s3$|--x-s3$/.test(name)) {
-      e.bucketName = 'AWS reserves names that look like an IP address or start or end with certain words (xn--, sthree-, amzn-s3-demo-, -s3alias). Choose another name.';
+    } else if (/^\d+-\d+-\d+-\d+$/.test(name) || /^xn--|^sthree-|^amzn-s3-demo-|-s3alias$|--ol-s3$|--x-s3$|--table-s3$|\.mrap$|-an$/.test(name)) {
+      e.bucketName = 'AWS reserves names that look like an IP address or start or end with certain words (xn--, sthree-, amzn-s3-demo-) or end with certain words (-s3alias, --ol-s3, --x-s3, --table-s3, .mrap, -an). Choose another name.';
     }
     if (!TF_LABEL_RE.test(v.label.trim())) e.label = 'Use lowercase letters, digits and underscores (up to 40). Start with a letter.';
     if (v.lifecycle) {

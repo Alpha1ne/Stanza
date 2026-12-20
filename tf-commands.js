@@ -432,6 +432,7 @@ const TF_COMMAND_GROUPS = [
           ['aws_instance.web', 'The resource address.'],
         ],
         careful: 'If the resource is still in your code, the next plan will try to create it again. Remove it from the code too.',
+        tips: ['A removed block with destroy = false does the same thing in code, and the plan shows it first. See Concepts.'],
       },
       {
         id: 'state-pull',
@@ -456,7 +457,7 @@ const TF_COMMAND_GROUPS = [
           ['aws_s3_bucket.logs', 'The resource block in your code that will own it. Write the block first.'],
           ['my-existing-bucket', 'The real thing’s ID. What counts as the ID is listed on each resource’s docs page.'],
         ],
-        tips: ['Newer versions can do this inside your code with an import block, so the import appears in a plan first. See Concepts.'],
+        tips: ['Newer versions can do this inside your code with an import block, so the import appears in a plan first. See Concepts.', 'terraform plan -generate-config-out=generated.tf (experimental) writes the resource block for an import block for you. Read it before you keep it.'],
       },
       {
         id: 'force-unlock',

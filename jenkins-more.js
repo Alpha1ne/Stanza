@@ -88,7 +88,7 @@ const jkMultibranch = {
         { id: 'doDeploy', type: 'check', label: 'Deploy from the main branch', default: true },
         { id: 'deployCmd', type: 'text', label: 'Deploy command', hint: 'One command, such as bash deploy.sh. Leave empty to print a placeholder message.', default: 'bash deploy.sh', showIf: { field: 'doDeploy', in: [true] } },
         { id: 'approve', type: 'check', label: 'Ask a person before deploying', default: true, hint: 'The run waits for someone to click Deploy.', showIf: { field: 'doDeploy', in: [true] } },
-        { id: 'doRelease', type: 'check', label: 'Keep the built files for version tags', default: true, hint: 'When you push a git tag such as v1.2.0, the build is archived as a release.' },
+        { id: 'doRelease', type: 'check', label: 'Keep the built files for version tags', default: true, hint: 'When you push a git tag such as v1.2.0, the build is archived as a release. In Jenkins you must also add the Discover tags behavior to the Branch Source, because Jenkins ignores tags by default.' },
         { id: 'tagPattern', type: 'text', label: 'Which tags count as releases?', hint: 'A pattern. v* means "starts with v". Letters, digits, dots, hyphens and * only.', default: 'v*', showIf: { field: 'doRelease', in: [true] } },
       ],
     },
@@ -240,7 +240,7 @@ const jkMultibranch = {
     return {
       where:
         JKX.JK_WHERE_GIT +
-        ' In Jenkins (GUI): New Item, name it, choose Multibranch Pipeline. Under Branch Sources add GitHub (or Git) and your repository. Keep Build Configuration as "by Jenkinsfile". Save, and Jenkins scans the repository and makes a job for every branch that has a Jenkinsfile. To start runs the moment you push, add a webhook in your repository settings pointing at https://YOUR-JENKINS/github-webhook/ (this needs Jenkins reachable from the internet; for a home lab, use "Scan Multibranch Pipeline Triggers" with a periodic interval instead). Plugins used: Pipeline, Git' +
+        ' In Jenkins (GUI): New Item, name it, choose Multibranch Pipeline. Under Branch Sources add GitHub (or Git) and your repository. If you keep the release stage, click Add under Behaviors and pick Discover tags, because Jenkins does not build tags by default. Keep Build Configuration as "by Jenkinsfile". Save, and Jenkins scans the repository and makes a job for every branch that has a Jenkinsfile. To start runs the moment you push, add a webhook in your repository settings pointing at https://YOUR-JENKINS/github-webhook/ (this needs Jenkins reachable from the internet; for a home lab, use "Scan Multibranch Pipeline Triggers" with a periodic interval instead). Plugins used: Pipeline, Git' +
         (v.agentType === 'docker' ? ', Docker Pipeline' : '') +
         ', and GitHub Branch Source for GitHub repositories.',
       commands: JKX.JK_GIT_COMMANDS,
@@ -248,6 +248,7 @@ const jkMultibranch = {
         ...JKX.JK_GIT_FLAGS,
         { flag: 'New Item > Multibranch Pipeline', meaning: 'A job type that creates one job per branch by itself.' },
         { flag: 'Branch Sources', meaning: 'Where the branches come from: your repository. Add a credential here for a private one.' },
+        { flag: 'Behaviors > Discover tags', meaning: 'Makes Jenkins build git tags. Without it the release stage never runs.' },
         { flag: 'Scan Multibranch Pipeline Triggers', meaning: 'How often Jenkins looks for new branches and pull requests when no webhook is set.' },
         { flag: 'Webhook: /github-webhook/', meaning: 'A web address Jenkins listens on. GitHub calls it on each push, so runs start at once.' },
         { flag: 'Build Now (per branch)', meaning: 'Start a run for one branch by hand.' },
@@ -878,6 +879,7 @@ const jkAgent = {
           label: 'Java version to install',
           options: [
             ['openjdk-21-jre-headless', 'Java 21 (Ubuntu 24.04, Debian 13)'],
+            ['openjdk-25-jre-headless', 'Java 25 (check it exists first: apt-cache policy openjdk-25-jre-headless)'],
             ['openjdk-17-jre-headless', 'Java 17 (only for an older Jenkins: current LTS needs Java 21 or newer)'],
           ],
           default: 'openjdk-21-jre-headless',

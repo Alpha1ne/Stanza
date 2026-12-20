@@ -551,6 +551,7 @@ const acProject = {
         add('      description: Can look, cannot change', 'A note about the role.');
         add('      policies:', 'Permission lines. The format is: p, who, what, action, which, allow or deny.');
         add(`        - p, proj:${name}:viewer, applications, get, ${name}/*, allow`, 'Members of this role may read every application in this project.');
+        add(`        - p, proj:${name}:viewer, logs, get, ${name}/*, allow`, 'May also read pod logs. Since Argo CD 3 this needs its own line.');
       }
       if (v.roleDeploy) {
         add('    - name: deployer', 'A role called deployer.');
@@ -716,7 +717,7 @@ const acInstall = {
     {
       legend: 'The install',
       fields: [
-        { id: 'version', type: 'text', label: 'Version', hint: 'stable follows the newest release. For a real system, pin one, such as v3.2.0.', default: 'stable' },
+        { id: 'version', type: 'text', label: 'Version', hint: 'stable follows the newest release. For a real system, pin one, such as the newest tag on github.com/argoproj/argo-cd/releases.', default: 'stable' },
         { id: 'ns', type: 'text', label: 'Namespace', hint: 'Where Argo CD is installed.', default: 'argocd' },
         {
           id: 'access',

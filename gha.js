@@ -21,18 +21,18 @@
 const GHA_ACTIONS = {
   checkout: 'actions/checkout@v7',
   setupNode: 'actions/setup-node@v7',
-  setupPython: 'actions/setup-python@v6',
-  setupJava: 'actions/setup-java@v5',
+  setupPython: 'actions/setup-python@v7',
+  setupJava: 'actions/setup-java@v6',
   setupGo: 'actions/setup-go@v7',
-  upload: 'actions/upload-artifact@v6',
+  upload: 'actions/upload-artifact@v7',
   qemu: 'docker/setup-qemu-action@v4',
   buildx: 'docker/setup-buildx-action@v4',
   login: 'docker/login-action@v4',
   meta: 'docker/metadata-action@v6',
   build: 'docker/build-push-action@v7',
-  pagesConfig: 'actions/configure-pages@v5',
+  pagesConfig: 'actions/configure-pages@v6',
   pagesUpload: 'actions/upload-pages-artifact@v5',
-  pagesDeploy: 'actions/deploy-pages@v4',
+  pagesDeploy: 'actions/deploy-pages@v5',
   codeqlInit: 'github/codeql-action/init@v4',
   codeqlRun: 'github/codeql-action/analyze@v4',
 };
@@ -1090,7 +1090,7 @@ const ghSecurity = {
       add('version: 2', 'The file format version. Always 2.');
       add('updates:', 'One entry for each thing to watch.');
       for (const [id, dir, what] of deps) {
-        add(`  - package-ecosystem: ${dir === '/' ? id : id}`, `Watch ${what}.`);
+        add(`  - package-ecosystem: ${id}`, `Watch ${what}.`);
         add(`    directory: "${dir}"`, 'Where the package file is. / means the top of the project.');
         add('    schedule:');
         add(`      interval: ${v.interval}`, 'How often Dependabot looks for newer versions.');

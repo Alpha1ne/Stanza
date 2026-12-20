@@ -218,7 +218,7 @@ const mnProm = {
       legend: 'What to watch',
       fields: [
         { id: 'self', type: 'check', label: 'Prometheus itself', default: true, hint: 'To see that Prometheus is healthy.' },
-        { id: 'node', type: 'check', label: 'Machines (node_exporter)', default: true, hint: 'CPU, memory, disk and network of each Linux machine. Run node_exporter on each one.' },
+        { id: 'node', type: 'check', label: 'Machines (node_exporter)', default: true, hint: 'CPU, memory and disk of each Linux machine. Run node_exporter on each one.' },
         { id: 'nodeTargets', type: 'area', label: 'Machines, one per line', hint: 'host:port. node_exporter uses port 9100.', default: 'localhost:9100', showIf: { field: 'node', in: [true] } },
         { id: 'app', type: 'check', label: 'Your own application', default: false, hint: 'An app that serves metrics in Prometheus format.' },
         { id: 'appName', type: 'text', label: 'Job name', hint: 'Lowercase letters, digits, _ and -.', default: 'myapp', showIf: { field: 'app', in: [true] } },
@@ -550,6 +550,7 @@ function mnDsLines(o) {
   add('datasources:', 'The databases Grafana reads from.');
   add(`  - name: ${o.name}`, 'The name shown in Grafana.');
   add('    type: prometheus', 'What kind of data source this is.');
+  add('    uid: prometheus', 'A fixed ID. The dashboard files refer to the data source by this ID, so it must not change.');
   add('    access: proxy', 'Grafana’s server talks to Prometheus, not your browser. That keeps Prometheus private.');
   add(`    url: ${o.url}`, 'Where Prometheus is, as seen from Grafana.');
   add('    isDefault: true', 'Use this one for new panels.');
@@ -584,7 +585,7 @@ function mnDashboard(o) {
       type: p.type,
       title: p.title,
       description: p.desc,
-      datasource: { type: 'prometheus', uid: '${DS_PROMETHEUS}' },
+      datasource: { type: 'prometheus', uid: 'prometheus' },
       gridPos: { h: stat ? 4 : 8, w, x, y },
       targets: [{ refId: 'A', expr: p.expr, legendFormat: stat ? '' : '{{instance}}{{job}}' }],
     });
@@ -594,7 +595,7 @@ function mnDashboard(o) {
   return {
     title: o.title,
     uid: o.uid,
-    schemaVersion: 39,
+    schemaVersion: 42,
     version: 1,
     editable: false,
     refresh: '30s',

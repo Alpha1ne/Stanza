@@ -85,6 +85,8 @@ function ksSecurity(add, ind, v) {
   add(`${ind}  allowPrivilegeEscalation: false`, 'The process cannot gain more rights than it started with (for example through setuid programs).');
   add(`${ind}  capabilities:`, 'Linux splits root’s powers into "capabilities".');
   add(`${ind}    drop: ["ALL"]`, 'Remove all of them. A normal web app needs none.');
+  add(`${ind}  seccompProfile:`, 'Limits which system calls the process may make.');
+  add(`${ind}    type: RuntimeDefault`, 'Use the container runtime’s standard filter. The Restricted Pod Security level requires it to be set.');
   if (v.roFs) add(`${ind}  readOnlyRootFilesystem: true`, 'The container cannot write to its own disk, so an attacker cannot drop files there. Writable space comes from the /tmp volume below.');
 }
 
@@ -375,10 +377,10 @@ const ksService = {
       commands: [
         { cmd: 'kubectl apply -f service.yaml', what: 'Creates the Service.' },
         { cmd: `kubectl get service ${n}${f}`, what: 'Shows its type, address and ports.' },
-        { cmd: `kubectl get endpoints ${n}${f}`, what: 'Lists the pod addresses behind the Service. If it says <none>, the selector matches no pod.' },
+        { cmd: `kubectl get endpointslice -l kubernetes.io/service-name=${n}${f}`, what: 'Lists the pod addresses behind the Service. If the ENDPOINTS column is empty or says <unset>, the selector matches no ready pod.' },
         { cmd: `kubectl port-forward service/${n} 8080:${v.port.trim()}${f}`, what: 'Opens it on port 8080 of this machine for a quick test.' },
       ],
-      flags: [...KS_FLAGS, { flag: 'endpoints', meaning: 'The real pod addresses a Service sends traffic to.' }],
+      flags: [...KS_FLAGS, { flag: 'endpointslice', meaning: 'The real pod addresses a Service sends traffic to. It replaces the older "endpoints" object, which is deprecated.' }],
     };
   },
 };
@@ -633,7 +635,7 @@ const ksHpa = {
         { id: 'cpu', type: 'text', label: 'Target CPU use (%)', hint: 'Add copies when the average use of the reserved CPU is above this. 70 is usual.', default: '70' },
         { id: 'memOn', type: 'check', label: 'Also scale on memory', default: false },
         { id: 'mem', type: 'text', label: 'Target memory use (%)', hint: 'Percent of the reserved memory.', default: '80', showIf: { field: 'memOn', in: [true] } },
-        { id: 'slow', type: 'check', label: 'Remove copies slowly', default: true, hint: 'Wait 5 minutes of low use before removing copies, so the count does not bounce up and down.' },
+        { id: 'slow', type: 'check', label: 'Wait longer before removing copies', default: true, hint: 'Wait 10 minutes of low use before removing copies, so the count does not bounce up and down. Kubernetes waits 5 minutes if you leave this off.' },
       ],
     },
     {
@@ -696,7 +698,7 @@ const ksHpa = {
     if (v.slow) {
       add('  behavior:', 'How fast to scale.');
       add('    scaleDown:');
-      add('      stabilizationWindowSeconds: 300', 'Look at the last 5 minutes before removing copies, and use the highest need seen.');
+      add('      stabilizationWindowSeconds: 600', 'Look at the last 10 minutes before removing copies, and use the highest need seen. The default is 5 minutes.');
     }
     if (v.pdb) {
       add('---');
@@ -888,7 +890,8 @@ const ksCron = {
         nsField,
         { id: 'image', type: 'text', label: 'Image', hint: 'Name and version tag. Not :latest.', default: 'myuser/backup:1.0' },
         { id: 'cmd', type: 'text', label: 'Command (optional)', hint: 'Words separated by spaces, such as python backup.py. Leave empty to use the image’s own command.', default: '' },
-        { id: 'schedule', type: 'text', label: 'Schedule', hint: 'Five fields: minute hour day-of-month month day-of-week. "30 2 * * *" is 02:30 every day. Times are in the cluster’s time zone (usually UTC).', default: '30 2 * * *' },
+        { id: 'schedule', type: 'text', label: 'Schedule', hint: 'Five fields: minute hour day-of-month month day-of-week. "30 2 * * *" is 02:30 every day. Times use the time zone chosen below.', default: '30 2 * * *' },
+        { id: 'tz', type: 'text', label: 'Time zone', hint: 'Which clock the schedule uses, such as Etc/UTC or Asia/Kolkata (a name from the tz database).', default: 'Etc/UTC' },
       ],
     },
     {
@@ -912,6 +915,7 @@ const ksCron = {
     if (v.name.trim().length > 52) e.name = 'A CronJob name can be at most 52 characters.';
     if (!KS_IMAGE_RE.test(v.image.trim()) || /:latest$/.test(v.image.trim())) e.image = 'Write name:tag, for example myuser/backup:1.0. The tag cannot be "latest".';
     if (v.cmd.trim() && !KS_CMD_RE.test(v.cmd.trim())) e.cmd = 'Use letters, digits, spaces and . _ / : = @ % + , ~ - only.';
+    if (!/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(v.tz.trim())) e.tz = 'Write a time zone name such as Etc/UTC or Asia/Kolkata.';
     const sch = v.schedule.trim();
     if (!KS_CRON_RE.test(sch) || !sch.split(/\s+/).every((f) => KS_CRONF_RE.test(f))) e.schedule = 'Write five fields of digits and * / , - separated by spaces, such as 30 2 * * *.';
     else {
@@ -938,6 +942,7 @@ const ksCron = {
     add(`  name: ${n}`);
     ksNsLine(add, ns);
     add('spec:');
+    add(`  timeZone: ${ksJson(v.tz.trim())}`, 'Which clock the schedule uses. Without it Kubernetes uses the controller’s own time zone, which you may not know.');
     add(`  schedule: ${ksJson(v.schedule.trim())}`, 'When to run: minute, hour, day of month, month, day of week. A * means "every". Quoted, so YAML does not misread the stars.');
     add(`  concurrencyPolicy: ${v.conc}`, { Forbid: 'If the last run has not finished, skip this one.', Replace: 'Stop the old run and start the new one.', Allow: 'Let runs overlap. Only safe if the job can run twice at once.' }[v.conc]);
     add(`  successfulJobsHistoryLimit: ${v.keep.trim()}`, 'How many finished runs to keep, for their logs.');

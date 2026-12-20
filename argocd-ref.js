@@ -316,7 +316,7 @@ const AC_COMMAND_GROUPS = [
         title: 'Read the logs',
         what: 'Shows the logs of the application’s pods.',
         use: 'To see why a pod crashes, without finding its name.',
-        parts: [['app logs', 'Show pod logs.'], ['--follow', 'Keep printing new lines. Press Ctrl+C to stop.']],
+        parts: [['app logs', 'Show pod logs. Since Argo CD 3 the logs permission is separate from get, so a role needs a logs, get policy line.'], ['--follow', 'Keep printing new lines. Press Ctrl+C to stop.']],
       },
       {
         id: 'delete',

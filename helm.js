@@ -48,8 +48,8 @@ const HM_FLAGS = [
   { flag: 'helm upgrade --install', meaning: 'Install the chart, or upgrade it if a release of that name exists. One command for both.' },
   { flag: '--namespace NAME', meaning: 'The namespace to install into.' },
   { flag: '--create-namespace', meaning: 'Make the namespace if it does not exist.' },
-  { flag: '--atomic', meaning: 'If the upgrade fails, roll back by itself.' },
-  { flag: '--wait', meaning: 'Wait until the pods are ready before reporting success.' },
+  { flag: '--atomic', meaning: 'If the upgrade fails, roll back by itself. Helm 4 renamed it --rollback-on-failure and treats --atomic as deprecated.' },
+  { flag: '--wait', meaning: 'Wait until the pods are ready before reporting success. Helm 4 lets it take a strategy, and a bare --wait still works.' },
   { flag: '-f FILE', meaning: 'Read values from this file. They override the chart’s values.yaml. Later files win.' },
   { flag: '--set key=value', meaning: 'Override one value on the command line. Prefer -f for anything you want to keep.' },
   { flag: 'helm rollback', meaning: 'Go back to an earlier revision of a release.' },
@@ -225,6 +225,8 @@ const hmChart = {
       add('  allowPrivilegeEscalation: false', 'The process cannot gain more rights than it started with.');
       add('  capabilities:', 'Linux splits root’s powers into "capabilities".');
       add('    drop: ["ALL"]', 'Remove all of them.');
+      add('  seccompProfile:', 'Limits which system calls the process may make.');
+      add('    type: RuntimeDefault', 'Use the container runtime’s standard filter. The Restricted Pod Security level requires it.');
       files.push({ path: dir + 'values.yaml', label: 'values.yaml', lines });
     }
 

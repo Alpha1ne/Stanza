@@ -127,7 +127,7 @@ appVersion: "1.0.0" # the APP inside`,
         title: '--atomic and --wait',
         what: 'Wait for the pods to be ready. If they never are, undo the upgrade.',
         use: 'A broken upgrade does not leave you with a half-working app.',
-        parts: [['--wait', 'Wait until pods are ready.'], ['--atomic', 'Roll back by itself on failure. It also implies --wait.']],
+        parts: [['--wait', 'Wait until pods are ready.'], ['--atomic', 'Roll back by itself on failure. It also implies --wait. Helm 4 renamed it --rollback-on-failure and keeps --atomic as a deprecated alias.']],
       },
       {
         id: 'secrets',

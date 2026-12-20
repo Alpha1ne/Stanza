@@ -59,7 +59,7 @@ jobs:
         title: 'run and uses',
         what: 'A step does one of two things. run types a shell command. uses runs a ready-made action.',
         use: 'Almost every job starts with uses: actions/checkout, because a fresh machine has no copy of your code.',
-        parts: [['uses', 'Run a ready-made action. The part after @ is its version.'], ['actions/checkout', 'The owner and the name of the action, as on github.com.'], ['@v6', 'The version. v6 means "the latest 6.x".'], ['run', 'Type this command in a shell.']],
+        parts: [['uses', 'Run a ready-made action. The part after @ is its version.'], ['actions/checkout', 'The owner and the name of the action, as on github.com.'], ['@v7', 'The version. v7 means "the latest 7.x".'], ['run', 'Type this command in a shell.']],
         tips: ['Without checkout, ls shows an empty folder.'],
       },
       {
@@ -118,8 +118,8 @@ jobs:
         title: 'Runners: runs-on',
         what: 'Picks the operating system of the machine that runs the job.',
         use: 'Use ubuntu-latest unless you need to test on Windows or macOS. Linux is the fastest and cheapest.',
-        parts: [['ubuntu-latest', 'A Linux machine. Cheapest.'], ['windows-latest', 'Windows. Costs more minutes on private repositories.'], ['macos-latest', 'macOS. Costs the most minutes.']],
-        tips: ['"latest" moves forward over time. Write a version, such as ubuntu-24.04, if you need it to stay the same.'],
+        parts: [['ubuntu-latest', 'A Linux machine (currently Ubuntu 24.04). Cheapest.'], ['windows-latest', 'Windows (currently Windows Server 2025). Costs more minutes on private repositories.'], ['macos-latest', 'macOS. Costs the most minutes.']],
+        tips: ['"latest" means GitHub\'s newest stable image. It moves forward over time and can lag the newest OS release. Write a version, such as ubuntu-24.04, if you need it to stay the same.'],
       },
     ]),
   },
@@ -165,7 +165,7 @@ jobs:
       },
       {
         id: 'artifact',
-        cmd: `- uses: actions/upload-artifact@v6
+        cmd: `- uses: actions/upload-artifact@v7
   with:
     name: build-output
     path: dist`,
@@ -177,7 +177,7 @@ jobs:
       },
       {
         id: 'cache',
-        cmd: `- uses: actions/cache@v5
+        cmd: `- uses: actions/cache@v6
   with:
     path: ~/.npm
     key: npm-@{{ hashFiles('package-lock.json') }}`,
@@ -569,7 +569,7 @@ steps:
 const GHA_ACT_WORDS = [
   ['Action', 'A reusable step someone wrote. You use it with uses: owner/name@version.'],
   ['Marketplace', 'The directory of actions at github.com/marketplace. Anyone can publish one.'],
-  ['Pinning', 'Writing the exact version of an action. @v6 follows the 6.x line. A full commit ID is the strictest pin.'],
+  ['Pinning', 'Writing the exact version of an action. @v7 follows the 7.x line. A full commit ID is the strictest pin.'],
   ['with', 'The settings you hand to an action, written under the with: key.'],
 ];
 
@@ -605,7 +605,7 @@ const GHA_ACT_GROUPS = [
       },
       {
         id: 'python',
-        cmd: `- uses: actions/setup-python@v6
+        cmd: `- uses: actions/setup-python@v7
   with:
     python-version: "3.13"
     cache: pip`,
@@ -617,7 +617,7 @@ const GHA_ACT_GROUPS = [
       },
       {
         id: 'java',
-        cmd: `- uses: actions/setup-java@v5
+        cmd: `- uses: actions/setup-java@v6
   with:
     distribution: temurin
     java-version: "21"
@@ -648,7 +648,7 @@ const GHA_ACT_GROUPS = [
     commands: fix([
       {
         id: 'upload',
-        cmd: `- uses: actions/upload-artifact@v6
+        cmd: `- uses: actions/upload-artifact@v7
   with:
     name: test-report
     path: reports/
@@ -672,7 +672,7 @@ const GHA_ACT_GROUPS = [
       },
       {
         id: 'cachea',
-        cmd: `- uses: actions/cache@v5
+        cmd: `- uses: actions/cache@v6
   with:
     path: ~/.cache/pip
     key: pip-@{{ hashFiles('requirements.txt') }}`,
@@ -759,7 +759,7 @@ const GHA_ACT_GROUPS = [
       {
         id: 'pagesdep',
         cmd: `- id: deployment
-  uses: actions/deploy-pages@v4`,
+  uses: actions/deploy-pages@v5`,
         title: 'actions/deploy-pages',
         what: 'Publishes the packed site.',
         use: 'The deploy half of a Pages deploy. It needs pages: write and id-token: write permissions.',

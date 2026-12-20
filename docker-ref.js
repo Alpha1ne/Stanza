@@ -305,7 +305,8 @@ const DK_INSTR_GROUPS = [
         title: 'HEALTHCHECK',
         what: 'A command Docker runs inside the container to see whether the app is working.',
         use: 'So docker ps and Compose can tell "running" from "working".',
-        parts: [['--interval', 'How often to check.'], ['--timeout', 'How long one check may take.'], ['--retries', 'How many failures in a row mean unhealthy.'], ['CMD ...', 'The check. Exit code 0 is healthy.']],
+        parts: [['--interval', 'How often to check. Default 30s.'], ['--timeout', 'How long one check may take. Default 30s.'], ['--start-period', 'Grace time while the app starts up. Failures in this time do not count. Default 0s.'], ['--retries', 'How many failures in a row mean unhealthy. Default 3.'], ['CMD ...', 'The check. Exit code 0 is healthy, 1 is unhealthy.']],
+        tips: ['Only the last HEALTHCHECK in a Dockerfile counts.'],
       },
       {
         id: 'volume',

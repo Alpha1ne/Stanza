@@ -236,6 +236,8 @@ const kmBase = {
       add('            allowPrivilegeEscalation: false');
       add('            capabilities:');
       add('              drop: ["ALL"]');
+      add('            seccompProfile:', 'Limits which system calls the process may make.');
+      add('              type: RuntimeDefault', 'The runtime’s standard filter. The Restricted Pod Security level requires it.');
       files.push({ path: 'base/deployment.yaml', label: 'base/deployment.yaml', lines });
     }
 

@@ -78,7 +78,7 @@ Kubernetes:  looks at what is running
         what: 'An Ingress picks a Service by web address. The Service picks a healthy pod by label.',
         use: 'When something is unreachable, test each step in turn, from the pod outward.',
         parts: [['Ingress', 'Routes by host name and path. Needs an ingress controller.'], ['Service', 'A fixed name and IP that spreads traffic across matching pods.'], ['Pod', 'Only pods that are Ready receive traffic.']],
-        tips: ['kubectl get endpoints NAME shows which pod addresses a Service has. "<none>" means no pod matches.'],
+        tips: ['kubectl get endpointslice -l kubernetes.io/service-name=NAME shows which pod addresses a Service has. An empty ENDPOINTS column means no ready pod matches. The older "endpoints" object is deprecated.'],
       },
       {
         id: 'labels',
@@ -209,7 +209,7 @@ const KS_COMMAND_GROUPS = [
       { id: 'logs', cmd: 'kubectl logs deployment/myapp -n shop --tail=100 -f', title: 'Read logs', what: 'Prints what a container wrote.', use: 'When the app crashes or misbehaves.', parts: [['logs', 'Show output.'], ['deployment/myapp', 'Pick one pod of this Deployment.'], ['--tail=100', 'The last 100 lines.'], ['-f', 'Follow. Ctrl+C stops watching.']], tips: ['--previous shows the log of the container before the last crash. Use it for CrashLoopBackOff.', '-c NAME picks one container in a pod with several.'] },
       { id: 'exec', cmd: 'kubectl exec -it myapp-7d9f-abcde -n shop -- sh', title: 'Open a shell in a pod', what: 'Runs a command inside a running container. Here, a shell.', use: 'To look at files, environment variables or test the network from inside.', parts: [['exec', 'Run a command in a container.'], ['-it', 'Interactive, with a terminal.'], ['--', 'Everything after it is the command, not an option of kubectl.'], ['sh', 'The command.']], tips: ['Distroless images have no shell. Use kubectl debug.'] },
       { id: 'portforward', cmd: 'kubectl port-forward service/myapp 8080:80 -n shop', title: 'Reach a Service from your machine', what: 'Opens port 8080 on your machine and connects it to the Service.', use: 'To test an app without an Ingress.', parts: [['port-forward', 'Tunnel a port.'], ['8080:80', 'Your machine’s port : the Service’s port.']], tips: ['It runs until you press Ctrl+C.'] },
-      { id: 'endpoints', cmd: 'kubectl get endpoints myapp -n shop', title: 'Check what a Service points at', what: 'Lists the pod addresses behind a Service.', use: 'When a Service does not answer. "<none>" means the selector matches no ready pod.', parts: [['endpoints', 'The real pod addresses.']] },
+      { id: 'endpoints', cmd: 'kubectl get endpointslice -l kubernetes.io/service-name=myapp -n shop', title: 'Check what a Service points at', what: 'Lists the pod addresses behind a Service.', use: 'When a Service does not answer. An empty ENDPOINTS column means the selector matches no ready pod.', parts: [['endpointslice', 'The real pod addresses. It replaces the deprecated "endpoints" object.']] },
       { id: 'debug', cmd: 'kubectl debug -it myapp-7d9f-abcde -n shop --image=busybox:1.37 --target=myapp', title: 'Debug with a temporary container', what: 'Adds a throw-away container with tools to a running pod.', use: 'To debug an image that has no shell.', parts: [['debug', 'Start a debug container.'], ['--image', 'The image with the tools.'], ['--target', 'Share this container’s processes.']] },
     ],
   },
@@ -379,7 +379,9 @@ kind: Service
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   capabilities:
-    drop: ["ALL"]`,
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault`,
         title: 'securityContext',
         what: 'Limits what the container’s process may do.',
         use: 'Every container, to reduce what an attacker could do after a break-in.',
@@ -457,7 +459,7 @@ volumes:
         title: 'CronJob',
         what: 'A schedule, and the Job to make each time.',
         use: 'Backups, reports, clean-up.',
-        parts: [['schedule', 'minute hour day month weekday. The cluster’s time zone, usually UTC.'], ['concurrencyPolicy', 'Forbid skips a run if the last is still going.'], ['backoffLimit', 'Retries for a failed run.'], ['restartPolicy', 'Must be OnFailure or Never in a job.']],
+        parts: [['schedule', 'minute hour day month weekday. Read in the time zone set by timeZone.'], ['timeZone', 'A tz database name such as Etc/UTC or Asia/Kolkata. Leave it out and the controller’s own zone is used.'], ['concurrencyPolicy', 'Forbid skips a run if the last is still going.'], ['backoffLimit', 'Retries for a failed run.'], ['restartPolicy', 'Must be OnFailure or Never in a job.']],
       },
     ],
   },

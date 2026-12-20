@@ -546,8 +546,8 @@ const role = {
           id: 'minAnsible',
           type: 'text',
           label: 'Oldest ansible-core version it supports',
-          hint: 'For example 2.14. Run ansible --version to see what you have.',
-          default: '2.14',
+          hint: 'For example 2.18. Run ansible --version to see what you have.',
+          default: '2.18',
         },
         {
           id: 'platUbuntu',
@@ -653,7 +653,7 @@ const role = {
       e.author = 'Start with a letter or digit. Use up to 80 characters: letters, digits, spaces and , . ( ) / _ -';
     }
     if (!VERSION_RE.test(v.minAnsible.trim())) {
-      e.minAnsible = 'Use a version like 2.14.';
+      e.minAnsible = 'Use a version like 2.18.';
     }
     if (!v.platUbuntu && !v.platEL) {
       e.platEL = 'Tick at least one platform.';

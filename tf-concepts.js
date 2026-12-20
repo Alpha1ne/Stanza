@@ -431,7 +431,7 @@ output "formatted" {
         ],
         tips: [
           'More you will meet: length, element, concat, split, replace, lower, upper, toset, tolist, file, templatefile, cidrsubnet, jsonencode.',
-          'Functions are built in. You cannot write your own.',
+          'Most functions are built in. Providers can add more, such as provider::aws::arn_parse (Terraform 1.8 and newer). You cannot write your own in HCL.',
         ],
       },
     ],
@@ -571,6 +571,26 @@ resource "aws_s3_bucket" "logs" {
           ['id', 'The real thing’s ID. Each resource’s docs page says what the ID is.'],
         ],
         tips: ['Run terraform plan and check it says "1 to import". Afterwards you can delete the import block.'],
+        noRun: true,
+      },
+      {
+        id: 'removed-block',
+        cmd: `removed {
+  from = aws_instance.web
+
+  lifecycle {
+    destroy = false
+  }
+}`,
+        title: 'removed: stop managing it, but keep it running',
+        what: 'Tells Terraform to forget a resource without destroying the real thing. It is the code version of terraform state rm.',
+        use: 'When you delete a resource block from your code but want the real server, bucket or database to carry on.',
+        parts: [
+          ['removed { }', 'A one-off instruction. It shows up in the plan, so you can check it.'],
+          ['from', 'The address of the resource that was removed from your code.'],
+          ['destroy = false', 'Keep the real thing. Without it, Terraform destroys it.'],
+        ],
+        tips: ['Terraform 1.10 and 1.11 also added ephemeral values and write-only arguments: values used while Terraform runs but never saved in the state file. Useful for passwords. See the Terraform docs for which arguments support them.'],
         noRun: true,
       },
     ],
@@ -713,7 +733,7 @@ resource "aws_s3_bucket" "replica" {
           ['bucket', 'The bucket. Create it first, by hand or in a separate project. Turn on versioning so old states can be recovered.'],
           ['key', 'The file name inside the bucket. Use a different key for each project.'],
           ['encrypt = true', 'Encrypt the state at rest.'],
-          ['use_lockfile = true', 'Lock using a small file in the same bucket. Older guides use a DynamoDB table (dynamodb_table) for locks. That setting is being phased out.'],
+          ['use_lockfile = true', 'Lock using a small file in the same bucket. Needs Terraform 1.10 or newer. Older guides use a DynamoDB table (dynamodb_table) for locks. That setting is deprecated and will be removed in a future minor version.'],
         ],
         careful: 'A backend block cannot use variables. Write the values in or pass them with init -backend-config.',
         tips: ['After editing this, run terraform init -migrate-state to copy your current state across.'],
